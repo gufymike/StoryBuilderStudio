@@ -130,7 +130,10 @@ for lib in "${SELECTED[@]}"; do
             DIR="$THIRD_PARTY/audio.cpp"
             clone_or_pull "https://github.com/0xShug0/audio.cpp.git" "$DIR"
             cmake -S "$DIR" -B "$DIR/build" "${GEN_ARGS[@]}" \
-                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_SHARED_LIBS=ON
+                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" "${GEN_ARGS[@]}" \
+                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+                -DBUILD_SHARED_LIBS=ON \
+                -DAUDIOCPP_BUILD_C_API=ON
             cmake --build "$DIR/build" -j"$JOBS"
             INC_LIST+=("$DIR/include")
             LIB_LIST+=("$DIR/build/bin" "$DIR/build/lib" "$DIR/build")
@@ -153,7 +156,7 @@ for lib in "${SELECTED[@]}"; do
             cmake -S "$DIR" -B "$DIR/build" "${GEN_ARGS[@]}" \
                 -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_SHARED_LIBS=ON
             cmake --build "$DIR/build" -j"$JOBS"
-            INC_LIST+=("$DIR")
+            INC_LIST+=("$DIR/include" "$DIR")
             LIB_LIST+=("$DIR/build/bin" "$DIR/build")
             ;;
     esac

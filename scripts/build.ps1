@@ -108,7 +108,7 @@ foreach ($lib in $Selected) {
             Clone-Or-Pull "https://github.com/leejet/stable-diffusion.cpp.git" $dir
             cmake -S $dir -B "$dir\build" @GenArgs -DCMAKE_BUILD_TYPE=$BuildType -DBUILD_SHARED_LIBS=ON
             cmake --build "$dir\build" --parallel
-            $IncList.Add($dir)
+            $IncList.Add("$dir\include"); $IncList.Add($dir)
             $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build")
         }
     }
