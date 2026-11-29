@@ -9,7 +9,12 @@
 #include <QVariantList>
 #include <QVariantMap>
 #include <QtQml/QQmlEngine>
+
+#if defined(_WIN32) && !defined(SD_BUILD_SHARED_LIB)
+#define SD_BUILD_SHARED_LIB
+#endif
 #include "stable-diffusion.h"
+
 #include "app/engine/abstractinferencedriver.h"
 
 /**
@@ -36,7 +41,6 @@ public:
         VIDEO_ARCH_WAN
     };
     Q_ENUM(VideoArchitecture)
-
 
     explicit LocalSdEngine(QObject *parent = nullptr);
     ~LocalSdEngine() override;
@@ -97,4 +101,3 @@ private:
     void runVideoGeneration(const QString &prompt, const QString &initImage, const QString &outDir,
                             int w, int h, int frames, int fps, int steps, float cfg, float flowShift, int baseSeed);
 };
-

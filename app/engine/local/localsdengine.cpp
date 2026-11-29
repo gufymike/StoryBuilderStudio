@@ -38,6 +38,10 @@ void recordSdError(const QString &msg)
 QString takeLastSdError()
 {
     QMutexLocker locker(&s_sdLogMutex);
+    const char *apiErr = sd_get_last_error();
+    if (apiErr && apiErr[0] != '\0') {
+        return QString::fromUtf8(apiErr).trimmed();
+    }
     return s_lastSdError;
 }
 
@@ -76,16 +80,17 @@ void waitForWorkerFuture(const LocalSdEngine *engine)
 }
 } // namespace
 
-static void sd_log_forwarder(enum sd_log_level_t level, const char *text, void *data) {
+static void sd_log_forwarder(enum sd_log_level_t level, const char *text, void *data)
+{
     Q_UNUSED(data);
     if (!text) return;
     QString msg = QString::fromUtf8(text).trimmed();
     if (msg.isEmpty()) return;
     switch (level) {
-    case SD_LOG_DEBUG: qDebug() << "[sd.cpp]" << msg; break;
+    case SD_LOG_DEBUG:   qDebug() << "[sd.cpp]" << msg; break;
     case SD_LOG_INFO:
     case SD_LOG_VERBOSE: qInfo() << "[sd.cpp]" << msg; break;
-    case SD_LOG_WARN: qWarning() << "[sd.cpp]" << msg; break;
+    case SD_LOG_WARN:    qWarning() << "[sd.cpp]" << msg; break;
     case SD_LOG_ERROR:
         recordSdError(msg);
         qCritical() << "[sd.cpp-ERROR]" << msg;
@@ -142,7 +147,7 @@ void LocalSdEngine::unloadModel()
 
     if (m_sdCtx) {
         qInfo() << "[LocalSdEngine] Freeing SD context...";
-        free_sd_ctx(m_sdCtx);
+        sd_ctx_free(m_sdCtx);
         m_sdCtx = nullptr;
         qInfo() << "[LocalSdEngine] SD context freed.";
     }
@@ -163,7 +168,9 @@ void LocalSdEngine::unloadModel()
 
 void LocalSdEngine::cancelGeneration()
 {
-    // stable-diffusion.cpp executes synchronously per step in the worker thread.
+    if (m_sdCtx) {
+        sd_cancel_generation(m_sdCtx, SD_CANCEL_ALL);
+    }
 }
 
 bool LocalSdEngine::loadModel(const QVariantMap &config)
@@ -212,22 +219,34 @@ bool LocalSdEngine::loadImageModel(const QString &diffPath, const QString &clipL
         return false;
     }
 
-    sd_ctx_params_t params;
-    sd_ctx_params_init(&params);
+    sd_ctx_opt_t *opt = sd_ctx_opt_create();
+    if (!opt) {
+        emit engineError(tr("Failed to allocate SD context options."));
+        return false;
+    }
 
     QByteArray diffBytes = QDir::toNativeSeparators(diffPath).toUtf8();
     QByteArray clipBytes = QDir::toNativeSeparators(clipL).toUtf8();
     QByteArray t5Bytes   = QDir::toNativeSeparators(t5).toUtf8();
     QByteArray vaeBytes  = QDir::toNativeSeparators(vae).toUtf8();
 
-    params.diffusion_model_path = diffBytes.constData();
-    params.clip_l_path          = clipL.isEmpty() ? nullptr : clipBytes.constData();
-    params.t5xxl_path           = t5.isEmpty() ? nullptr : t5Bytes.constData();
-    params.vae_path             = vae.isEmpty() ? nullptr : vaeBytes.constData();
-    params.n_threads            = qMax(1, QThread::idealThreadCount() - 2);
+    sd_opt_set_string(opt, "diffusion_model_path", diffBytes.constData());
+    if (!clipL.isEmpty()) {
+        sd_opt_set_string(opt, "clip_l_path", clipBytes.constData());
+    }
+    if (!t5.isEmpty()) {
+        sd_opt_set_string(opt, "t5xxl_path", t5Bytes.constData());
+    }
+    if (!vae.isEmpty()) {
+        sd_opt_set_string(opt, "vae_path", vaeBytes.constData());
+    }
+    sd_opt_set_int(opt, "n_threads", qMax(1, QThread::idealThreadCount() - 2));
 
-    m_sdCtx = new_sd_ctx(&params);
-    if (!m_sdCtx) {
+    sd_status_t status = sd_ctx_create(opt, &m_sdCtx);
+    sd_opt_free(opt);
+
+    if (status != SD_STATUS_OK || !m_sdCtx) {
+        m_sdCtx = nullptr;
         emit engineError(formatActionableSdError(tr("Failed to initialize SD image context"), takeLastSdError()));
         return false;
     }
@@ -256,22 +275,33 @@ bool LocalSdEngine::loadVideoModelInternal(const QString &diffPath, const QStrin
         return false;
     }
 
-    bool isWan = engineType.contains(QStringLiteral("wan"), Qt::CaseInsensitive) || diffPath.contains(QStringLiteral("wan"), Qt::CaseInsensitive);
+    bool isWan = engineType.contains(QStringLiteral("wan"), Qt::CaseInsensitive) ||
+                 diffPath.contains(QStringLiteral("wan"), Qt::CaseInsensitive);
 
-    sd_ctx_params_t params;
-    sd_ctx_params_init(&params);
+    sd_ctx_opt_t *opt = sd_ctx_opt_create();
+    if (!opt) {
+        emit engineError(tr("Failed to allocate SD video context options."));
+        return false;
+    }
 
     QByteArray diffBytes = QDir::toNativeSeparators(diffPath).toUtf8();
     QByteArray t5Bytes   = QDir::toNativeSeparators(t5).toUtf8();
     QByteArray vaeBytes  = QDir::toNativeSeparators(vae).toUtf8();
 
-    params.diffusion_model_path = diffBytes.constData();
-    params.t5xxl_path           = t5.isEmpty() ? nullptr : t5Bytes.constData();
-    params.vae_path             = vae.isEmpty() ? nullptr : vaeBytes.constData();
-    params.n_threads            = qMax(1, QThread::idealThreadCount() - 2);
+    sd_opt_set_string(opt, "diffusion_model_path", diffBytes.constData());
+    if (!t5.isEmpty()) {
+        sd_opt_set_string(opt, "t5xxl_path", t5Bytes.constData());
+    }
+    if (!vae.isEmpty()) {
+        sd_opt_set_string(opt, "vae_path", vaeBytes.constData());
+    }
+    sd_opt_set_int(opt, "n_threads", qMax(1, QThread::idealThreadCount() - 2));
 
-    m_sdCtx = new_sd_ctx(&params);
-    if (!m_sdCtx) {
+    sd_status_t status = sd_ctx_create(opt, &m_sdCtx);
+    sd_opt_free(opt);
+
+    if (status != SD_STATUS_OK || !m_sdCtx) {
+        m_sdCtx = nullptr;
         emit engineError(formatActionableSdError(tr("Failed to initialize SD video context"), takeLastSdError()));
         return false;
     }
@@ -420,7 +450,8 @@ void LocalSdEngine::generate(const QString &prompt,
         QString initImg;
         for (const QString &f : attachedFiles) {
             QString lower = f.toLower();
-            if (lower.endsWith(QStringLiteral(".png")) || lower.endsWith(QStringLiteral(".jpg")) || lower.endsWith(QStringLiteral(".jpeg")) || lower.endsWith(QStringLiteral(".webp"))) {
+            if (lower.endsWith(QStringLiteral(".png")) || lower.endsWith(QStringLiteral(".jpg")) ||
+                lower.endsWith(QStringLiteral(".jpeg")) || lower.endsWith(QStringLiteral(".webp"))) {
                 initImg = f;
                 break;
             }
@@ -438,6 +469,9 @@ void LocalSdEngine::runImageGeneration(const QString &prompt, int samples, int w
     m_isBusy = true;
     emit busyChanged(true);
     clearLastSdError();
+    if (m_sdCtx) {
+        sd_cancel_generation(m_sdCtx, SD_CANCEL_RESET);
+    }
 
     QFuture<void> future = QtConcurrent::run([this, prompt, samples, width, height, steps, cfgScale, baseSeed]() {
         QVariantList candidateBase64List;
@@ -450,40 +484,57 @@ void LocalSdEngine::runImageGeneration(const QString &prompt, int samples, int w
                 break;
             }
 
-            sd_img_gen_params_t genParams;
-            sd_img_gen_params_init(&genParams);
+            sd_img_gen_opt_t *opt = sd_img_gen_opt_create();
+            if (!opt) {
+                generationError = tr("Failed to allocate image generation options.");
+                break;
+            }
 
-            genParams.prompt = promptBytes.constData();
-            genParams.negative_prompt = "";
-            genParams.clip_skip = -1;
-            genParams.width = width;
-            genParams.height = height;
-            genParams.seed = (baseSeed == -1) ? -1 : (baseSeed + i);
-            genParams.batch_count = 1;
-            genParams.sample_params.sample_method = EULER_SAMPLE_METHOD;
-            genParams.sample_params.sample_steps = steps;
-            genParams.sample_params.guidance.txt_cfg = cfgScale;
-            genParams.sample_params.guidance.distilled_guidance = 1.0f;
+            sd_opt_set_string(opt, "prompt", promptBytes.constData());
+            sd_opt_set_string(opt, "negative_prompt", "");
+            sd_opt_set_int(opt, "clip_skip", -1);
+            sd_opt_set_int(opt, "width", width);
+            sd_opt_set_int(opt, "height", height);
+            sd_opt_set_int(opt, "seed", (baseSeed == -1) ? -1 : (baseSeed + i));
+            sd_opt_set_int(opt, "batch_count", 1);
+            sd_opt_set_string(opt, "sample.method", "euler");
+            sd_opt_set_int(opt, "sample.steps", steps);
+            sd_opt_set_float(opt, "sample.guidance.txt_cfg", cfgScale);
+            sd_opt_set_float(opt, "sample.guidance.distilled_guidance", 1.0);
 
-            sd_image_generation_result_t *outImages = nullptr;
-            bool ok = generate_image(m_sdCtx, &genParams, &outImages);
+            sd_result_t *res = nullptr;
+            sd_status_t status = sd_generate_image(m_sdCtx, opt, &res);
+            sd_opt_free(opt);
 
-            if (ok && outImages && outImages->count > 0 && outImages->items) {
-                for (int j = 0; j < outImages->count; ++j) {
-                    const sd_image_t &sdImg = outImages->items[j].image;
-                    if (!sdImg.data || sdImg.width == 0 || sdImg.height == 0) continue;
+            if (status == SD_STATUS_OK && res) {
+                const size_t imgCount = sd_result_get_image_count(res);
+                for (size_t j = 0; j < imgCount; ++j) {
+                    const sd_tensor_t *tensor = sd_result_get_image(res, j);
+                    if (!tensor || sd_tensor_type(tensor) != SD_TENSOR_U8 || sd_tensor_rank(tensor) < 3) {
+                        continue;
+                    }
 
-                    QImage img(sdImg.data, sdImg.width, sdImg.height, sdImg.width * sdImg.channel, QImage::Format_RGB888);
+                    // Contiguous dimension first: U8 [C, W, H]
+                    const int channels = static_cast<int>(sd_tensor_dim(tensor, 0));
+                    const int imgW     = static_cast<int>(sd_tensor_dim(tensor, 1));
+                    const int imgH     = static_cast<int>(sd_tensor_dim(tensor, 2));
+                    const auto *pixels = static_cast<const uchar *>(sd_tensor_data(tensor));
+                    if (!pixels || imgW <= 0 || imgH <= 0 || (channels != 3 && channels != 4)) {
+                        continue;
+                    }
+
+                    const QImage::Format fmt = (channels == 4) ? QImage::Format_RGBA8888 : QImage::Format_RGB888;
+                    QImage img(pixels, imgW, imgH, imgW * channels, fmt);
                     QByteArray rawBytes;
                     QBuffer buffer(&rawBytes);
                     buffer.open(QIODevice::WriteOnly);
                     img.save(&buffer, "PNG");
                     candidateBase64List.append(QStringLiteral("data:image/png;base64,") + rawBytes.toBase64());
                 }
-                free_sd_image_generation_result(outImages);
+                sd_result_free(res);
             } else {
-                if (outImages) {
-                    free_sd_image_generation_result(outImages);
+                if (res) {
+                    sd_result_free(res);
                 }
                 generationError = formatActionableSdError(tr("Image generation failed"), takeLastSdError());
                 break;
@@ -523,6 +574,9 @@ void LocalSdEngine::runVideoGeneration(const QString &prompt, const QString &inp
     m_isBusy = true;
     emit busyChanged(true);
     clearLastSdError();
+    if (m_sdCtx) {
+        sd_cancel_generation(m_sdCtx, SD_CANCEL_RESET);
+    }
     bool isWan = (m_activeVideoArch == VIDEO_ARCH_WAN);
 
     int effectiveFrames = videoFrames;
@@ -541,37 +595,35 @@ void LocalSdEngine::runVideoGeneration(const QString &prompt, const QString &inp
             return;
         }
 
-        sd_vid_gen_params_t vidParams;
-        sd_vid_gen_params_init(&vidParams);
-
-        QByteArray promptBytes = prompt.toUtf8();
-        vidParams.prompt = promptBytes.constData();
-        vidParams.negative_prompt = "low quality, worst quality, deformed, blurry";
-        vidParams.width = width;
-        vidParams.height = height;
-        vidParams.video_frames = effectiveFrames;
-        vidParams.fps = fps;
-        vidParams.seed = baseSeed;
-
-        if (isWan) {
-            vidParams.sample_params.sample_method = EULER_SAMPLE_METHOD;
-            vidParams.sample_params.scheduler     = DISCRETE_SCHEDULER;
-            vidParams.sample_params.sample_steps  = steps;
-            vidParams.sample_params.guidance.txt_cfg = cfgScale;
-            vidParams.sample_params.flow_shift    = flowShift;
-        } else {
-            vidParams.sample_params.sample_method = EULER_SAMPLE_METHOD;
-            vidParams.sample_params.scheduler     = LTX2_SCHEDULER;
-            vidParams.sample_params.sample_steps  = steps;
-            vidParams.sample_params.guidance.txt_cfg = cfgScale;
-            vidParams.sample_params.flow_shift    = 1.0f;
+        sd_vid_gen_opt_t *opt = sd_vid_gen_opt_create();
+        if (!opt) {
+            QMetaObject::invokeMethod(this, [this]() {
+                m_isBusy = false;
+                emit busyChanged(false);
+                emit engineError(tr("Failed to allocate video generation options."));
+            }, Qt::QueuedConnection);
+            return;
         }
 
-        // Pack init image into contiguous RGB888 bytes without QImage 4-byte scanline padding
-        QByteArray packedInitRgb;
+        QByteArray promptBytes = prompt.toUtf8();
+        sd_opt_set_string(opt, "prompt", promptBytes.constData());
+        sd_opt_set_string(opt, "negative_prompt", "low quality, worst quality, deformed, blurry");
+        sd_opt_set_int(opt, "width", width);
+        sd_opt_set_int(opt, "height", height);
+        sd_opt_set_int(opt, "video_frames", effectiveFrames);
+        sd_opt_set_int(opt, "fps", fps);
+        sd_opt_set_int(opt, "seed", baseSeed);
+        sd_opt_set_string(opt, "sample.method", "euler");
+        sd_opt_set_string(opt, "sample.scheduler", isWan ? "discrete" : "auto");
+        sd_opt_set_int(opt, "sample.steps", steps);
+        sd_opt_set_float(opt, "sample.guidance.txt_cfg", cfgScale);
+        sd_opt_set_float(opt, "sample.flow_shift", isWan ? flowShift : 1.0f);
+
+        // Pack init image into contiguous U8 [C, W, H] tensor without QImage 4-byte scanline padding
         if (!inputImagePath.isEmpty()) {
             QImage initImg;
             if (!initImg.load(inputImagePath)) {
+                sd_opt_free(opt);
                 QMetaObject::invokeMethod(this, [this, inputImagePath]() {
                     m_isBusy = false;
                     emit busyChanged(false);
@@ -584,20 +636,30 @@ void LocalSdEngine::runVideoGeneration(const QString &prompt, const QString &inp
                           .scaled(width, height, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
 
             const int rowBytes = initImg.width() * 3;
-            packedInitRgb.resize(rowBytes * initImg.height());
+            QByteArray packedInitRgb(rowBytes * initImg.height(), Qt::Uninitialized);
             for (int y = 0; y < initImg.height(); ++y) {
                 std::memcpy(packedInitRgb.data() + (y * rowBytes), initImg.constScanLine(y), static_cast<size_t>(rowBytes));
             }
 
-            vidParams.init_image.width   = static_cast<uint32_t>(initImg.width());
-            vidParams.init_image.height  = static_cast<uint32_t>(initImg.height());
-            vidParams.init_image.channel = 3;
-            vidParams.init_image.data    = reinterpret_cast<uint8_t *>(packedInitRgb.data());
-            vidParams.strength           = 0.85f;
+            const int64_t shape[3] = {
+                3,
+                static_cast<int64_t>(initImg.width()),
+                static_cast<int64_t>(initImg.height())
+            };
+            sd_tensor_t *initTensor = sd_tensor_create(
+                SD_TENSOR_U8, 3, shape,
+                packedInitRgb.constData(),
+                static_cast<size_t>(packedInitRgb.size()));
+            if (initTensor) {
+                sd_opt_set_tensor(opt, "init_image", initTensor);
+                sd_tensor_free(initTensor);
+                sd_opt_set_float(opt, "strength", 0.85);
+            }
         }
 
-        sd_video_generation_result_t *videoResult = nullptr;
-        bool ok = generate_video(m_sdCtx, &vidParams, &videoResult);
+        sd_result_t *res = nullptr;
+        sd_status_t status = sd_generate_video(m_sdCtx, opt, &res);
+        sd_opt_free(opt);
 
         QString targetDir = outputDirectory;
         if (targetDir.isEmpty()) {
@@ -609,22 +671,37 @@ void LocalSdEngine::runVideoGeneration(const QString &prompt, const QString &inp
         int effectiveFps = fps;
         QString generationError;
 
-        if (ok && videoResult && videoResult->frame_count > 0 && videoResult->frames) {
-            QDir().mkpath(targetDir);
-            effectiveFps = (videoResult->fps > 0) ? videoResult->fps : fps;
+        if (status == SD_STATUS_OK && res) {
+            const sd_video_t *vid = sd_result_get_video(res);
+            if (vid && vid->data && sd_tensor_type(vid->data) == SD_TENSOR_U8 && sd_tensor_rank(vid->data) == 4) {
+                // Contiguous dimension first: U8 [C, W, H, T]
+                const int channels       = static_cast<int>(sd_tensor_dim(vid->data, 0));
+                const int frameW         = static_cast<int>(sd_tensor_dim(vid->data, 1));
+                const int frameH         = static_cast<int>(sd_tensor_dim(vid->data, 2));
+                const int64_t frameCount = sd_tensor_dim(vid->data, 3);
+                const auto *allFrames    = static_cast<const uchar *>(sd_tensor_data(vid->data));
 
-            for (int i = 0; i < videoResult->frame_count; ++i) {
-                const sd_image_t &frame = videoResult->frames[i];
-                if (!frame.data || frame.width == 0 || frame.height == 0) continue;
-                QImage f(frame.data, frame.width, frame.height, frame.width * frame.channel, QImage::Format_RGB888);
-                if (f.save(QStringLiteral("%1/frame_%2.png").arg(targetDir).arg(numFramesOut, 4, 10, QChar('0')))) {
-                    ++numFramesOut;
+                if (allFrames && frameW > 0 && frameH > 0 && frameCount > 0 && (channels == 3 || channels == 4)) {
+                    QDir().mkpath(targetDir);
+                    effectiveFps = (vid->fps > 0) ? vid->fps : fps;
+                    const QImage::Format fmt = (channels == 4) ? QImage::Format_RGBA8888 : QImage::Format_RGB888;
+                    const size_t frameStride = static_cast<size_t>(channels) *
+                                               static_cast<size_t>(frameW) *
+                                               static_cast<size_t>(frameH);
+
+                    for (int64_t i = 0; i < frameCount; ++i) {
+                        const uchar *framePtr = allFrames + (static_cast<size_t>(i) * frameStride);
+                        QImage f(framePtr, frameW, frameH, frameW * channels, fmt);
+                        if (f.save(QStringLiteral("%1/frame_%2.png").arg(targetDir).arg(numFramesOut, 4, 10, QChar('0')))) {
+                            ++numFramesOut;
+                        }
+                    }
                 }
             }
         }
 
-        if (videoResult) {
-            free_sd_video_generation_result(videoResult);
+        if (res) {
+            sd_result_free(res);
         }
 
         if (numFramesOut == 0) {
@@ -655,8 +732,8 @@ void LocalSdEngine::runVideoGeneration(const QString &prompt, const QString &inp
     trackWorkerFuture(this, future);
 }
 
-void LocalSdEngine::verifyConnection() {
-    // Check if the configured model file actually exists on disk
+void LocalSdEngine::verifyConnection()
+{
     if (!isModelLoaded() || m_loadedModelName.isEmpty()) {
         emit connectionVerified(false, tr("Local model file not found."));
     } else {
