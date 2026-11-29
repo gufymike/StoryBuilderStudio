@@ -37,7 +37,7 @@ if [ "$OS_NAME" = "Darwin" ]; then
             done
         fi
         echo "[INFO] Running macdeployqt on ${APP_BUNDLE}..."
-        "$MACDEPLOYQT" "$APP_BUNDLE" -qmldir="${REPO_ROOT}/app" "${PLUGIN_ARGS[@]}" -always-overwrite
+        "$MACDEPLOYQT" "$APP_BUNDLE" -qmldir="${REPO_ROOT}/app" "${PLUGIN_ARGS[@]+"${PLUGIN_ARGS[@]}"}" -always-overwrite
     fi
     echo "[SUCCESS] Installed to ${APP_BUNDLE}."
 else
