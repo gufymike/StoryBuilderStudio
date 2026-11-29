@@ -4,10 +4,11 @@
 
 **Offline-capable, cross-platform generative narrative studio**
 
+[![Release](https://img.shields.io/github/v/release/gufymike/StoryBuilderStudio?style=for-the-badge&color=2EA44F)](https://github.com/gufymike/StoryBuilderStudio/releases)
 [![C++20](https://img.shields.io/badge/C%2B%2B-20-00599C?style=for-the-badge&logo=cplusplus&logoColor=white)](https://isocpp.org/)
 [![Qt 6](https://img.shields.io/badge/Qt-6.8%2B%20%7C%206.11%2B-41CD52?style=for-the-badge&logo=qt&logoColor=white)](https://www.qt.io/)
-[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-6E40C9?style=for-the-badge)](#3-building-from-source)
-[![Engines](https://img.shields.io/badge/AI-Local%20Plugins%20%2B%20REST-F59E0B?style=for-the-badge)](#5-core-engine-dynamic-libraries)
+[![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux%20%7C%20macOS-6E40C9?style=for-the-badge)](#4-building-from-source)
+[![Engines](https://img.shields.io/badge/AI-Local%20Plugins%20%2B%20REST-F59E0B?style=for-the-badge)](#6-core-engine-dynamic-libraries)
 
 Orchestrates local multi-modal engines (LLM text, image diffusion, video DiT, sound effects, and text-to-speech) alongside remote REST APIs, project management, and audit ledger systems.
 
@@ -15,7 +16,33 @@ Orchestrates local multi-modal engines (LLM text, image diffusion, video DiT, so
 
 ---
 
-## 1. Quick Start (Automated Build Scripts)
+## Introduction
+
+Story Builder Studio is an asset and storyboard manager designed for pre-production—taking an initial idea and fleshing it out into a storyboard and shot planner. Each episode organizes scripts, images, audio, and video files into storyboard cards per scene and shot. Using local inference engines or remote APIs, you can generate assets, brainstorm with an AI assistant to break writer's block, and refine items with external tools. Completed storyboards export directly to **PDF** and **PPTX** files for sharing and review.
+
+---
+
+## 1. Binary Releases (Pre-Built Packages)
+
+Pre-built packages for **Windows** and **macOS** are generated via GitHub Workflows and published on the [GitHub Releases](https://github.com/gufymike/StoryBuilderStudio/releases) page. Bundled local engine libraries are compiled for universal **CPU** compatibility—if you have a dedicated GPU (`CUDA`, `Vulkan`, `ROCm/HIP`, or `Metal`), you can replace the bundled engine libraries with GPU-accelerated builds for your hardware (see [Section 6](#6-core-engine-dynamic-libraries)).
+
+| Platform | Package | Included Capabilities | Download |
+| :--- | :--- | :--- | :--- |
+| **Windows (x64)** | `Windows-Remote` | Core studio + remote REST APIs (Gemini, OpenAI, Ollama); excludes local inference plugins | [GitHub Releases](https://github.com/gufymike/StoryBuilderStudio/releases) *(Building via GitHub Workflows)* |
+| **Windows (x64)** | `Windows-Local-LLM` | Core studio + remote REST APIs + all local CPU inference plugins (`llama.cpp`, `stable-diffusion.cpp`, `audio.cpp`, `Kokoro TTS`) | [GitHub Releases](https://github.com/gufymike/StoryBuilderStudio/releases) *(Building via GitHub Workflows)* |
+| **macOS** | `macOS-Remote` | Core studio + remote REST APIs (Gemini, OpenAI, Ollama); excludes local inference plugins | [GitHub Releases](https://github.com/gufymike/StoryBuilderStudio/releases) *(Building via GitHub Workflows)* |
+| **macOS** | `macOS-Local-LLM` | Core studio + remote REST APIs + all local inference plugins (`llama.cpp`, `stable-diffusion.cpp`, `audio.cpp`, `Kokoro TTS`) | [GitHub Releases](https://github.com/gufymike/StoryBuilderStudio/releases) *(Building via GitHub Workflows)* |
+
+> [!NOTE]
+> Linux users can build directly from source using the automated script in [Section 2](#2-quick-start-automated-build-scripts) or pair distro-provided libraries (such as Fedora's `llama-cpp-devel`) with source-built plugins.
+
+---
+
+## 2. Quick Start (Automated Build Scripts)
+
+Use the automation scripts in `scripts/` to clone/update dependencies, configure CMake, build, and run the test suite in one step:
+
+### Linux & macOS
 
 Use the included automation scripts in `scripts/` to clone/update, configure, build, and run the test suite in one step:
 
@@ -53,7 +80,7 @@ Use the included automation scripts in `scripts/` to clone/update, configure, bu
 
 ---
 
-## 2. System Requirements & Runtimes
+## 3. System Requirements & Runtimes
 
 ### Minimum Qt Version
 * **Qt 6.8+** (Qt 6.11 / 6.12 recommended; supported without code changes)
@@ -66,7 +93,7 @@ Use the included automation scripts in `scripts/` to clone/update, configure, bu
 
 ---
 
-## 3. Building from Source
+## 4. Building from Source
 
 Story Builder Studio supports two build modes out of the box:
 
@@ -146,7 +173,7 @@ Add `-DLOCAL_INCLUDE_PATHS="..."` and `-DLOCAL_DLL_PATHS="..."` to build optiona
 
 ---
 
-## 4. Remote API Key Setup
+## 5. Remote API Key Setup
 
 Configure environment variables for any cloud or custom REST providers you use:
 
@@ -180,7 +207,7 @@ Configure environment variables for any cloud or custom REST providers you use:
 
 ---
 
-## 5. Core Engine Dynamic Libraries
+## 6. Core Engine Dynamic Libraries
 
 For standalone deployments, place pre-built dynamic shared libraries directly in the root binary directory alongside `appStoryBuilderStudio.exe` (or in your system library path on Linux/macOS):
 
@@ -193,7 +220,7 @@ For standalone deployments, place pre-built dynamic shared libraries directly in
 
 ---
 
-## 6. Launching & Installing Standalone Binaries
+## 7. Launching & Installing Standalone Binaries
 
 ### Installing from a Source Build
 * **Windows (PowerShell):** `.\scripts\install.ps1` (removes via `.\scripts\uninstall.ps1` or `<Prefix>\bin\uninstall.ps1`)
@@ -226,7 +253,7 @@ export DYLD_LIBRARY_PATH=$HOME/Qt/6.11.0/macos/lib:$DYLD_LIBRARY_PATH
 
 ---
 
-## 7. Model Directory Architecture
+## 8. Model Directory Architecture
 
 When using optional local AI plugins, Story Builder Studio looks for models inside a standardized base directory. During setup, the **First Run Wizard** lets you choose a custom models folder (for example, on a secondary drive) or use the platform defaults:
 
@@ -265,7 +292,7 @@ StoryBuilderStudio/
 
 ---
 
-## 8. HuggingFace Model Manifest & Setup
+## 9. HuggingFace Model Manifest & Setup
 
 ### A. Shared Base Text Encoder
 Universal T5 Transformer encoder providing text conditioning shared across image and video workflows:
@@ -303,13 +330,13 @@ Place the language model and tokenizer inside `text/`:
 
 ---
 
-## 9. First-Run Health Checklist
+## 10. First-Run Health Checklist
 
 1. **Verify Plugins & Manifests:** Open **Help → About** to confirm loaded vs. missing local plugins, then check the **Model Settings / Manifest** tab to ensure required `.gguf`, `.onnx`, and `.safetensors` weights are highlighted green.
 2. **Audio Waveform Initialization:** In the Audio workspace, select a track or synthesize a sentence to confirm `QAudioDecoder` loads and renders waveform peaks without runtime errors.
 3. **Audit Trail & History Verification:** Confirm `audit_trail.json`, `prompt_history.json`, and `think_history.json` are created in active project folders once a generation completes. Every modality (`script`, `image`, `audio`, `video`) logs its prompt, active `provider`, outcome `status`, and bare `saved_file` name (when saved to disk), and populates the per-tab **History** picker.
 
-## 10. License & Third-Party Notices
+## 11. License & Third-Party Notices
 
 Story Builder Studio is licensed under the **MIT License** — see [LICENSE](LICENSE) for full terms.
 
