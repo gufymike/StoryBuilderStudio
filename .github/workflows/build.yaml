@@ -48,7 +48,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: 3rdParty
-          key: ${{ runner.os }}-3rdparty-v1
+          key: ${{ runner.os }}-3rdparty-v2
 
       - name: Configure MSVC Toolchain (Windows)
         if: runner.os == 'Windows'
