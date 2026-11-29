@@ -12,19 +12,19 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Core-Windows
+          - name: Windows-Remote
             os: windows-latest
             qt_arch: win64_msvc2022_64
             full: "false"
-          - name: Full-Windows
+          - name: Windows-Local-LLMs
             os: windows-latest
             qt_arch: win64_msvc2022_64
             full: "true"
-          - name: Core-macOS
+          - name: macOS-Remote
             os: macos-15
             qt_arch: clang_64
             full: "false"
-          - name: Full-macOS
+          - name: macOS-Local-LLMs
             os: macos-15
             qt_arch: clang_64
             full: "true"
@@ -80,7 +80,7 @@ jobs:
         shell: bash
         run: BUILD_DIR=build PREFIX="$PWD/dist" ./scripts/install.sh
 
-- name: Package Archive
+      - name: Package Archive
         shell: bash
         run: |
           mkdir -p release-zips
