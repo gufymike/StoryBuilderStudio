@@ -32,22 +32,13 @@ set(LOCAL_INCLUDE_PATHS "" CACHE STRING "Semicolon-separated include paths (like
 set(LOCAL_DLL_PATHS     "" CACHE STRING "Semicolon-separated library paths (like /usr/lib)")
 
 if(LOCAL_INCLUDE_PATHS)
-    separate_arguments(CLEAN_INC_PATHS NATIVE_COMMAND "${LOCAL_INCLUDE_PATHS}")
-    if(NOT CLEAN_INC_PATHS)
-        set(CLEAN_INC_PATHS ${LOCAL_INCLUDE_PATHS})
-    endif()
-
+    set(CLEAN_INC_PATHS ${LOCAL_INCLUDE_PATHS})
     include_directories(SYSTEM ${CLEAN_INC_PATHS})
     set(CMAKE_INCLUDE_CURRENT_DIR ON)
-    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-I$<JOIN:${CLEAN_INC_PATHS},;-I>>")
 endif()
 
 if(LOCAL_DLL_PATHS)
-    separate_arguments(CLEAN_LIB_PATHS NATIVE_COMMAND "${LOCAL_DLL_PATHS}")
-    if(NOT CLEAN_LIB_PATHS)
-        set(CLEAN_LIB_PATHS ${LOCAL_DLL_PATHS})
-    endif()
-
+    set(CLEAN_LIB_PATHS ${LOCAL_DLL_PATHS})
     link_directories(${CLEAN_LIB_PATHS})
 endif()
 
@@ -509,7 +500,7 @@ if(BUILD_TESTS)
         set(CTEST_RUN_ENV
             "QT_QPA_PLATFORM=offscreen"
             "QT_QUICK_CONTROLS_STYLE=Basic"
-            "QT_LOGGING_RULES=*.debug=true"
+            "QT_LOGGING_RULES=*.debug=true\\;qt.*.debug=false"
         )
     endif()
 
