@@ -37,6 +37,14 @@ private:
         QQuickWindow *window = nullptr;
         QObject *panel = nullptr;
 
+        ~TestHarness() {
+            if (window) {
+                delete window;
+                window = nullptr;
+            }
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+
         bool init(const QString &sessionDir) {
             engine.addImportPath(QStringLiteral(CMAKE_SOURCE_DIR));
             engine.addImportPath(QStringLiteral(CMAKE_BINARY_DIR));

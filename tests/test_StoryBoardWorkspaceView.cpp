@@ -114,6 +114,14 @@ private:
         QQuickWindow *window = nullptr;
         QObject *workspace = nullptr;
 
+        ~TestHarness() {
+            if (window) {
+                delete window;
+                window = nullptr;
+            }
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        }
+
         bool init(const QString &sessionDir, MockWorkspaceStoryboardManager *mgr) {
             engine.rootContext()->setContextProperty(QStringLiteral("storyBoardManager"), mgr);
 
