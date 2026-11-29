@@ -80,8 +80,35 @@ jobs:
         shell: bash
         run: BUILD_DIR=build PREFIX="$PWD/dist" ./scripts/install.sh
 
+- name: Package Archive
+        shell: bash
+        run: |
+          mkdir -p release-zips
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            powershell -Command "Compress-Archive -Path 'dist/*' -DestinationPath 'release-zips/StoryBuilderStudio-${{ matrix.name }}.zip'"
+          else
+            ditto -c -k --sequesterRsrc dist "release-zips/StoryBuilderStudio-${{ matrix.name }}.zip"
+          fi
+
       - name: Upload Build Artifact
         uses: actions/upload-artifact@v4
         with:
           name: StoryBuilderStudio-${{ matrix.name }}
-          path: dist/
+          path: release-zips/StoryBuilderStudio-${{ matrix.name }}.zip
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download All Built Archives
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*.zip
