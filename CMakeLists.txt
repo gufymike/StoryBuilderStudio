@@ -265,6 +265,7 @@ add_custom_target(StoryBuilderStudioProjectFiles SOURCES
     resources.qrc
     docs/index.html
     docs/technical.html
+    .github/workflows/build.yaml
     scripts/build.sh
     scripts/build.ps1
     scripts/install.sh

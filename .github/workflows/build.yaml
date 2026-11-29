@@ -1,0 +1,87 @@
+name: Build Release Binaries
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Core-Windows
+            os: windows-latest
+            qt_arch: win64_msvc2022_64
+            full: "false"
+          - name: Full-Windows
+            os: windows-latest
+            qt_arch: win64_msvc2022_64
+            full: "true"
+          - name: Core-macOS
+            os: macos-15
+            qt_arch: clang_64
+            full: "false"
+          - name: Full-macOS
+            os: macos-15
+            qt_arch: clang_64
+            full: "true"
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Qt 6.11
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.11.0'
+          arch: ${{ matrix.qt_arch }}
+          modules: 'qtmultimedia'
+          cache: 'true'
+
+      - name: Cache Compiled 3rdParty Libraries
+        if: matrix.full == 'true'
+        uses: actions/cache@v4
+        with:
+          path: 3rdParty
+          key: ${{ runner.os }}-3rdparty-v1
+
+      - name: Build & Test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          if ("${{ matrix.full }}" -eq "true") {
+            ./scripts/build.ps1 -All -BuildDir build
+          } else {
+            ./scripts/build.ps1 -BuildDir build
+          }
+
+      - name: Install & Deploy Qt (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/install.ps1 -BuildDir build -Prefix dist
+
+      - name: Build & Test (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          if [ "${{ matrix.full }}" = "true" ]; then
+            ./scripts/build.sh --all --build-dir=build
+          else
+            ./scripts/build.sh --build-dir=build
+          fi
+
+      - name: Install & Deploy Qt (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: BUILD_DIR=build PREFIX="$PWD/dist" ./scripts/install.sh
+
+      - name: Upload Build Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: StoryBuilderStudio-${{ matrix.name }}
+          path: dist/
