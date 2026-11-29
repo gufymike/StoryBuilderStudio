@@ -47,8 +47,7 @@ if ($Without) {
 
 # 1. Clone or update StoryBuilderStudio
 if (Test-Path "CMakeLists.txt") {
-    Write-Host "==> Updating existing repository..."
-    git pull --ff-only
+    Write-Host "==> Using existing repository..."
 } else {
     if (-not (Test-Path $RepoDir)) { git clone $RepoUrl $RepoDir }
     Set-Location $RepoDir
@@ -81,15 +80,15 @@ foreach ($lib in $Selected) {
             cmake -S $dir -B "$dir\build" @GenArgs -DCMAKE_BUILD_TYPE=$BuildType -DBUILD_SHARED_LIBS=ON
             cmake --build "$dir\build" --target llama --parallel
             $IncList.Add("$dir\include"); $IncList.Add("$dir\ggml\include")
-            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build\src")
+            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build\src"); $LibList.Add("$dir\build\bin\$BuildType")
         }
         "audio.cpp" {
             $dir = Join-Path $ThirdParty "audio.cpp"
             Clone-Or-Pull "https://github.com/0xShug0/audio.cpp.git" $dir
-            cmake -S $dir -B "$dir\build" @GenArgs -DCMAKE_BUILD_TYPE=$BuildType -DBUILD_SHARED_LIBS=ON
+            cmake -S $dir -B "$dir\build" @GenArgs -DCMAKE_BUILD_TYPE=$BuildType -DBUILD_SHARED_LIBS=ON -DAUDIOCPP_BUILD_C_API=ON
             cmake --build "$dir\build" --parallel
             $IncList.Add("$dir\include")
-            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build\lib"); $LibList.Add("$dir\build")
+            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build\lib"); $LibList.Add("$dir\build"); $LibList.Add("$dir\build\bin\$BuildType")
         }
         "kokoro" {
             $dir = Join-Path $ThirdParty "sherpa-onnx"
@@ -101,7 +100,7 @@ foreach ($lib in $Selected) {
                 -DCMAKE_INSTALL_PREFIX="$dir\build\install"
             cmake --build "$dir\build" --target install --parallel
             $IncList.Add("$dir\build\install\include")
-            $LibList.Add("$dir\build\install\lib")
+            $LibList.Add("$dir\build\install\lib"); $LibList.Add("$dir\build\install\bin")
         }
         "stable-diffusion" {
             $dir = Join-Path $ThirdParty "stable-diffusion.cpp"
@@ -109,7 +108,7 @@ foreach ($lib in $Selected) {
             cmake -S $dir -B "$dir\build" @GenArgs -DCMAKE_BUILD_TYPE=$BuildType -DSD_BUILD_SHARED_LIBS=ON
             cmake --build "$dir\build" --parallel
             $IncList.Add("$dir\include"); $IncList.Add($dir)
-            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build")
+            $LibList.Add("$dir\build\bin"); $LibList.Add("$dir\build"); $LibList.Add("$dir\build\bin\$BuildType")
         }
     }
 }
@@ -118,8 +117,11 @@ foreach ($lib in $Selected) {
 $CmakeArgs = @("-B", $BuildDir) + $GenArgs + @("-DCMAKE_BUILD_TYPE=$BuildType")
 if ($QtPrefix) { $CmakeArgs += "-DCMAKE_PREFIX_PATH=$QtPrefix" }
 if ($IncList.Count -gt 0) {
+    $CmakeArgs += "-DBUILD_INFERENCE_PLUGINS=ON"
     $CmakeArgs += "-DLOCAL_INCLUDE_PATHS=$($IncList -join ';')"
     $CmakeArgs += "-DLOCAL_DLL_PATHS=$($LibList -join ';')"
+} else {
+    $CmakeArgs += "-DBUILD_INFERENCE_PLUGINS=OFF"
 }
 
 $Summary = if ($Selected.Count -gt 0) { $Selected -join ", " } else { "none" }

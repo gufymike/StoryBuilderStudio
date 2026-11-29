@@ -91,8 +91,12 @@ command -v ninja >/dev/null 2>&1 && GEN_ARGS=(-G Ninja)
 
 OS_NAME="$(uname -s)"
 if [ "$OS_NAME" = "Darwin" ]; then
-    QT_PREFIX="$(brew --prefix qt@6 2>/dev/null || true)"
-    [ -z "$QT_PREFIX" ] && { echo "ERROR: qt@6 not found. Run: brew install qt@6" >&2; exit 1; }
+    if [ -z "${Qt6_DIR:-}" ] && [ -z "${CMAKE_PREFIX_PATH:-}" ]; then
+        QT_PREFIX="$(brew --prefix qt@6 2>/dev/null || true)"
+        [ -z "$QT_PREFIX" ] && { echo "ERROR: qt@6 not found. Set CMAKE_PREFIX_PATH or run: brew install qt@6" >&2; exit 1; }
+    else
+        QT_PREFIX="${CMAKE_PREFIX_PATH:-}"
+    fi
     JOBS="$(sysctl -n hw.ncpu)"
 else
     QT_PREFIX=""
@@ -130,7 +134,6 @@ for lib in "${SELECTED[@]}"; do
             DIR="$THIRD_PARTY/audio.cpp"
             clone_or_pull "https://github.com/0xShug0/audio.cpp.git" "$DIR"
             cmake -S "$DIR" -B "$DIR/build" "${GEN_ARGS[@]}" \
-                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" "${GEN_ARGS[@]}" \
                 -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
                 -DBUILD_SHARED_LIBS=ON \
                 -DAUDIOCPP_BUILD_C_API=ON
@@ -154,7 +157,8 @@ for lib in "${SELECTED[@]}"; do
             DIR="$THIRD_PARTY/stable-diffusion.cpp"
             clone_or_pull "https://github.com/leejet/stable-diffusion.cpp.git" "$DIR"
             cmake -S "$DIR" -B "$DIR/build" "${GEN_ARGS[@]}" \
-                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DSD_BUILD_SHARED_LIBS=ON
+                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+                -DSD_BUILD_SHARED_LIBS=ON
             cmake --build "$DIR/build" -j"$JOBS"
             INC_LIST+=("$DIR/include" "$DIR")
             LIB_LIST+=("$DIR/build/bin" "$DIR/build")
@@ -167,8 +171,11 @@ CMAKE_ARGS=(-B "$BUILD_DIR" "${GEN_ARGS[@]}" -DCMAKE_BUILD_TYPE="$BUILD_TYPE")
 [ -n "$QT_PREFIX" ] && CMAKE_ARGS+=(-DCMAKE_PREFIX_PATH="$QT_PREFIX")
 
 if [ ${#INC_LIST[@]} -gt 0 ]; then
+    CMAKE_ARGS+=(-DBUILD_INFERENCE_PLUGINS=ON)
     CMAKE_ARGS+=(-DLOCAL_INCLUDE_PATHS="$(IFS=';'; echo "${INC_LIST[*]}")")
     CMAKE_ARGS+=(-DLOCAL_DLL_PATHS="$(IFS=';'; echo "${LIB_LIST[*]}")")
+else
+    CMAKE_ARGS+=(-DBUILD_INFERENCE_PLUGINS=OFF)
 fi
 
 echo "==> Configuring StoryBuilderStudio (libs: ${SELECTED[*]:-none})..."

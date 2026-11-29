@@ -5,9 +5,21 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+OS_NAME="$(uname -s)"
+
+# Detect if running from inside a macOS .app bundle
+if [[ "${SCRIPT_DIR}" == *".app/Contents/Resources/scripts" ]]; then
+    APP_BUNDLE="${SCRIPT_DIR%/Contents/Resources/scripts}"
+    cd /tmp
+    rm -rf "${APP_BUNDLE}"
+    echo "[SUCCESS] Removed macOS app bundle: ${APP_BUNDLE}"
+    exit 0
+fi
 
 if [ -z "${PREFIX:-}" ]; then
-    if [ "$(basename "${SCRIPT_DIR}")" = "bin" ]; then
+    if [ "$OS_NAME" = "Darwin" ]; then
+        PREFIX="${HOME}/Applications"
+    elif [ "$(basename "${SCRIPT_DIR}")" = "bin" ]; then
         PREFIX="$(dirname "${SCRIPT_DIR}")"
     elif [ "$(basename "${SCRIPT_DIR}")" = "StoryBuilderStudio" ] && [ "$(basename "$(dirname "${SCRIPT_DIR}")")" = "share" ]; then
         PREFIX="$(dirname "$(dirname "${SCRIPT_DIR}")")"
@@ -29,8 +41,11 @@ if [ -f "${BUILD_DIR}/install_manifest.txt" ]; then
             echo "  Removed: ${file}"
         fi
     done < "${BUILD_DIR}/install_manifest.txt"
+fi
+
+if [ "$OS_NAME" = "Darwin" ]; then
+    rm -rf "${PREFIX}/appStoryBuilderStudio.app"
 else
-    echo "[INFO] Removing Story Builder Studio files under ${PREFIX}..."
     rm -f "${PREFIX}/bin/appStoryBuilderStudio"
     rm -f "${PREFIX}/bin/run.sh" "${PREFIX}/bin/storybuilderstudio.sh"
     rm -f "${PREFIX}/bin/uninstall.sh"
@@ -40,18 +55,17 @@ else
     rm -f "${PREFIX}/share/icons/hicolor/256x256/apps/storybuilderstudio.png"
     rm -rf "${PREFIX}/share/doc/StoryBuilderStudio"
     rm -rf "${PREFIX}/share/StoryBuilderStudio"
-fi
 
-rmdir --ignore-fail-on-non-empty "${PREFIX}/bin/plugins/drivers" 2>/dev/null || true
-rmdir --ignore-fail-on-non-empty "${PREFIX}/bin/plugins" 2>/dev/null || true
-rmdir --ignore-fail-on-non-empty "${PREFIX}/bin" 2>/dev/null || true
+    rmdir --ignore-fail-on-non-empty "${PREFIX}/bin/plugins/drivers" 2>/dev/null || true
+    rmdir --ignore-fail-on-non-empty "${PREFIX}/bin/plugins" 2>/dev/null || true
+    rmdir --ignore-fail-on-non-empty "${PREFIX}/bin" 2>/dev/null || true
 
-if command -v update-desktop-database >/dev/null 2>&1 && [ -d "${PREFIX}/share/applications" ]; then
-    update-desktop-database "${PREFIX}/share/applications" || true
-fi
-
-if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d "${PREFIX}/share/icons/hicolor" ]; then
-    gtk-update-icon-cache -f -t "${PREFIX}/share/icons/hicolor" || true
+    if command -v update-desktop-database >/dev/null 2>&1 && [ -d "${PREFIX}/share/applications" ]; then
+        update-desktop-database "${PREFIX}/share/applications" || true
+    fi
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d "${PREFIX}/share/icons/hicolor" ]; then
+        gtk-update-icon-cache -f -t "${PREFIX}/share/icons/hicolor" || true
+    fi
 fi
 
 echo "[SUCCESS] Story Builder Studio uninstalled."

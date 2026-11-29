@@ -28,10 +28,15 @@ cmake --install "$BuildDir" --prefix "$Prefix"
 $BinDir = Join-Path $Prefix "bin"
 $Windeployqt = Get-Command windeployqt -ErrorAction SilentlyContinue
 if ($Windeployqt) {
-    $ExePath = Join-Path $BinDir "appStoryBuilderStudio.exe"
-    $QmlDir  = Join-Path $RepoRoot "app"
-    Write-Host "[INFO] Running windeployqt on $ExePath..."
-    & $Windeployqt.Source --qmldir "$QmlDir" --no-translations "$ExePath"
+    $ExePath   = Join-Path $BinDir "appStoryBuilderStudio.exe"
+    $QmlDir    = Join-Path $RepoRoot "app"
+    $PluginDir = Join-Path $BinDir "plugins\drivers"
+    $Targets   = @($ExePath)
+    if (Test-Path $PluginDir) {
+        $Targets += Get-ChildItem -Path $PluginDir -Filter "*.dll" | Select-Object -ExpandProperty FullName
+    }
+    Write-Host "[INFO] Running windeployqt on $($Targets.Count) target(s)..."
+    & $Windeployqt.Source --qmldir "$QmlDir" --no-translations @Targets
 }
 
 Write-Host "[SUCCESS] Installed to $BinDir"
