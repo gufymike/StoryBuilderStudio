@@ -154,7 +154,7 @@ for lib in "${SELECTED[@]}"; do
             DIR="$THIRD_PARTY/stable-diffusion.cpp"
             clone_or_pull "https://github.com/leejet/stable-diffusion.cpp.git" "$DIR"
             cmake -S "$DIR" -B "$DIR/build" "${GEN_ARGS[@]}" \
-                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DBUILD_SHARED_LIBS=ON
+                -DCMAKE_BUILD_TYPE="$BUILD_TYPE" -DSD_BUILD_SHARED_LIBS=ON
             cmake --build "$DIR/build" -j"$JOBS"
             INC_LIST+=("$DIR/include" "$DIR")
             LIB_LIST+=("$DIR/build/bin" "$DIR/build")
