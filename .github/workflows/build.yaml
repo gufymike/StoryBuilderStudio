@@ -71,6 +71,10 @@ jobs:
         shell: pwsh
         run: ./scripts/install.ps1 -BuildDir build -Prefix dist
 
+      - name: Install OpenMP on macOS (Local-Remote Build)
+        if: runner.os == 'macOS' && matrix.full == 'true'
+        run: brew install libomp
+
       - name: Build & Test (macOS)
         if: runner.os == 'macOS'
         shell: bash

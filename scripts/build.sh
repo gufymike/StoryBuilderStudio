@@ -97,6 +97,12 @@ if [ "$OS_NAME" = "Darwin" ]; then
     else
         QT_PREFIX="${CMAKE_PREFIX_PATH:-}"
     fi
+
+    LIBOMP_PREFIX="$(brew --prefix libomp 2>/dev/null || true)"
+    if [ -n "$LIBOMP_PREFIX" ] && [ -d "$LIBOMP_PREFIX" ]; then
+        export OpenMP_ROOT="$LIBOMP_PREFIX"
+    fi
+
     JOBS="$(sysctl -n hw.ncpu)"
 else
     QT_PREFIX=""
