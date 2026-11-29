@@ -50,6 +50,12 @@ jobs:
           path: 3rdParty
           key: ${{ runner.os }}-3rdparty-v1
 
+      - name: Configure MSVC Toolchain (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
       - name: Build & Test (Windows)
         if: runner.os == 'Windows'
         shell: pwsh

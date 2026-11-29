@@ -68,7 +68,7 @@ if [ -n "$WITHOUT_LIST" ]; then
     for item in "${RAW[@]}"; do
         norm="$(normalize_lib "$item")"
         FILTERED=()
-        for s in "${SELECTED[@]}"; do
+        for s in "${SELECTED[@]-}"; do
             [ "$s" != "$norm" ] && FILTERED+=("$s")
         done
         SELECTED=("${FILTERED[@]}")
@@ -118,7 +118,8 @@ clone_or_pull() {
     fi
 }
 
-for lib in "${SELECTED[@]}"; do
+for lib in "${SELECTED[@]-}"; do
+    [ -n "$lib" ] || continue
     echo "==> Preparing $lib..."
     case "$lib" in
         llama.cpp)
