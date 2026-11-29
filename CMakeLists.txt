@@ -18,7 +18,7 @@ if(UNIX AND NOT APPLE)
 elseif(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "14.4" CACHE STRING "Minimum macOS deployment version")
     set(CMAKE_INSTALL_RPATH "@executable_path/../Frameworks;@executable_path")
-    set(CMAKE_BUILD_WITH_INSTALL_RPATH TRUE)
+    set(CMAKE_BUILD_WITH_INSTALL_RPATH FALSE)
 endif()
 
 # ============================================================================
