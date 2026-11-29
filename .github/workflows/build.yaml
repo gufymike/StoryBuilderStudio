@@ -35,10 +35,10 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Install Qt 6.11
+      - name: Install Qt 6.9
         uses: jurplel/install-qt-action@v4
         with:
-          version: '6.11.0'
+          version: '6.9.3'
           arch: ${{ matrix.qt_arch }}
           modules: 'qtmultimedia'
           cache: 'true'
