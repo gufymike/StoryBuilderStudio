@@ -113,6 +113,7 @@ bool GenericRestDriver::loadModel(const QVariantMap &config)
     emit modelLoadedChanged(isModelLoaded());
     emit loadedModelNameChanged(m_modelName);
     emit optionsDiscovered();
+    emit availableModelsChanged();
 
     qInfo() << "[GenericRestDriver]" << m_driverId << "(" << m_targetAssetType << ") configured for"
             << m_modelName << "@" << m_baseUrl;
@@ -974,6 +975,7 @@ QString GenericRestDriver::parseVerificationMetadata(const QByteArray &rawData, 
     m_connectionVerified = true;
     m_verificationSummary = summary;
     emit verificationInfoChanged();
+    emit availableModelsChanged();
     return summary;
 }
 

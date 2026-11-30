@@ -740,3 +740,113 @@ void LocalSdEngine::verifyConnection()
         emit connectionVerified(true, tr("Local weights found and ready for inference."));
     }
 }
+
+QStringList LocalSdEngine::discoverModels(const QString &directoryPath) const
+{
+    const QString trimmed = directoryPath.trimmed();
+    if (trimmed.isEmpty()) return {};
+
+    QDir rootDir(trimmed);
+    if (!rootDir.exists()) return {};
+
+    QStringList validModels;
+    const QStringList subDirs = rootDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &sub : subDirs) {
+        QDir subDir(rootDir.filePath(sub));
+        if (!subDir.entryList({QStringLiteral("*.gguf")}, QDir::Files | QDir::Readable).isEmpty()) {
+            validModels.append(sub);
+        }
+    }
+    return validModels;
+}
+
+QVariantList LocalSdEngine::verifyModelManifest(const QString &modelName, const QString &globalT5Path) const
+{
+    QVariantList manifest;
+    QString cleanName = modelName.trimmed();
+    if (cleanName.startsWith(QStringLiteral("Local:"), Qt::CaseInsensitive)) {
+        cleanName = cleanName.mid(6).trimmed();
+    }
+    if (cleanName.isEmpty() || m_modelsDirectory.isEmpty()) {
+        return manifest;
+    }
+
+    auto addFileEntry = [&](const QString &label, const QString &fullPath, bool found) {
+        QVariantMap item;
+        item[QStringLiteral("label")] = label;
+        item[QStringLiteral("path")]  = fullPath;
+        item[QStringLiteral("found")] = found;
+        manifest.append(item);
+    };
+
+    const QString modelDir = QDir::toNativeSeparators(QDir(m_modelsDirectory).filePath(cleanName));
+    QDir dir(modelDir);
+
+    if (!m_isVideoMode) {
+        const QStringList diff = dir.entryList({QStringLiteral("*.gguf"), QStringLiteral("*diffusion*.safetensors")}, QDir::Files | QDir::Readable, QDir::Name);
+        addFileEntry(QStringLiteral("Diffusion Model (.gguf)"),
+                     diff.isEmpty() ? modelDir + QStringLiteral("/*.gguf") : dir.filePath(diff.first()),
+                     !diff.isEmpty());
+        addFileEntry(QStringLiteral("CLIP-L Encoder"),
+                     dir.filePath(QStringLiteral("clip_l.safetensors")),
+                     QFileInfo::exists(dir.filePath(QStringLiteral("clip_l.safetensors"))));
+        QString vaePath = dir.filePath(QStringLiteral("ae.safetensors"));
+        if (!QFileInfo::exists(vaePath)) {
+            vaePath = dir.filePath(QStringLiteral("vae.safetensors"));
+        }
+        addFileEntry(QStringLiteral("VAE Decoder"), vaePath, QFileInfo::exists(vaePath));
+        addFileEntry(QStringLiteral("Shared T5-XXL Encoder"), globalT5Path, !globalT5Path.isEmpty() && QFileInfo::exists(globalT5Path));
+    } else {
+        QString ditPath;
+        const QStringList candidates = dir.entryList({QStringLiteral("*.gguf"), QStringLiteral("*.safetensors")}, QDir::Files | QDir::Readable, QDir::Name);
+        for (const QString &f : candidates) {
+            const QString lower = f.toLower();
+            if (!lower.startsWith(QStringLiteral("t5")) && !lower.startsWith(QStringLiteral("umt5")) && !lower.contains(QStringLiteral("vae"))) {
+                ditPath = dir.filePath(f);
+                break;
+            }
+        }
+        addFileEntry(QStringLiteral("DiT Weights"), ditPath.isEmpty() ? modelDir + QStringLiteral("/*.gguf") : ditPath, !ditPath.isEmpty());
+
+        const QStringList vaes = dir.entryList({QStringLiteral("*vae*.safetensors"), QStringLiteral("*vae*.bin")}, QDir::Files | QDir::Readable, QDir::Name);
+        const QString vaePath = vaes.isEmpty() ? QString() : dir.filePath(vaes.first());
+        addFileEntry(QStringLiteral("Video VAE"), vaePath.isEmpty() ? modelDir + QStringLiteral("/*vae*") : vaePath, !vaePath.isEmpty());
+
+        const QStringList t5s = dir.entryList({QStringLiteral("*umt5*.gguf"), QStringLiteral("*umt5*.safetensors")}, QDir::Files | QDir::Readable, QDir::Name);
+        if (!t5s.isEmpty()) {
+            addFileEntry(QStringLiteral("Dedicated UMT5 Encoder"), dir.filePath(t5s.first()), true);
+        } else {
+            addFileEntry(QStringLiteral("Shared T5-XXL Encoder"), globalT5Path, !globalT5Path.isEmpty() && QFileInfo::exists(globalT5Path));
+        }
+    }
+    return manifest;
+}
+
+QVariantMap LocalSdEngine::buildLoadConfig(const QString &modelName, const QString &globalT5Path) const
+{
+    QVariantMap config;
+    const QVariantList manifest = verifyModelManifest(modelName, globalT5Path);
+    for (const QVariant &item : manifest) {
+        const QVariantMap m = item.toMap();
+        if (!m.value(QStringLiteral("found")).toBool()) continue;
+        const QString label = m.value(QStringLiteral("label")).toString();
+        if (label.contains(QStringLiteral("Diffusion")) || label.contains(QStringLiteral("DiT"))) {
+            config[QStringLiteral("diffusionModelPath")] = m.value(QStringLiteral("path")).toString();
+        } else if (label.contains(QStringLiteral("CLIP-L"))) {
+            config[QStringLiteral("clipLPath")] = m.value(QStringLiteral("path")).toString();
+        } else if (label.contains(QStringLiteral("VAE"))) {
+            config[QStringLiteral("vaePath")] = m.value(QStringLiteral("path")).toString();
+        } else if (label.contains(QStringLiteral("Encoder"))) {
+            config[QStringLiteral("t5xxlPath")] = m.value(QStringLiteral("path")).toString();
+        }
+    }
+    if (!config.contains(QStringLiteral("t5xxlPath")) && !globalT5Path.isEmpty()) {
+        config[QStringLiteral("t5xxlPath")] = globalT5Path;
+    }
+    config[QStringLiteral("mode")] = m_isVideoMode ? QStringLiteral("video") : QStringLiteral("image");
+    if (m_isVideoMode) {
+        config[QStringLiteral("engineType")] = modelName.contains(QStringLiteral("wan"), Qt::CaseInsensitive)
+        ? QStringLiteral("wan") : QStringLiteral("ltx");
+    }
+    return config;
+}

@@ -15,6 +15,7 @@ include(GNUInstallDirs)
 if(UNIX AND NOT APPLE)
     set(CMAKE_INSTALL_RPATH_USE_LINK_PATH TRUE)
     set(CMAKE_BUILD_RPATH "$ORIGIN:$ORIGIN/../lib")
+    set(CMAKE_INSTALL_RPATH "$ORIGIN:$ORIGIN/../lib")
 elseif(APPLE)
     set(CMAKE_OSX_DEPLOYMENT_TARGET "14.4" CACHE STRING "Minimum macOS deployment version")
     set(CMAKE_INSTALL_RPATH "@executable_path/../Frameworks;@executable_path")
@@ -322,6 +323,11 @@ macro(add_inference_plugin PLUGIN_NAME CPP_FILE H_FILE EXTRA_LIBS)
             RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}/plugins/drivers"
         )
     endif()
+    if(UNIX AND NOT APPLE)
+        set_target_properties(${PLUGIN_NAME} PROPERTIES
+            INSTALL_RPATH "$ORIGIN/../../lib"
+        )
+    endif()
 endmacro()
 
 if(BUILD_INFERENCE_PLUGINS)
@@ -443,6 +449,15 @@ if(APPLE)
         endif()
     endforeach()
 elseif(UNIX)
+    foreach(SO_PATH ${FOUND_ENGINE_DLLS})
+        if(SO_PATH AND EXISTS "${SO_PATH}")
+            string(FIND "${SO_PATH}" "${CMAKE_SOURCE_DIR}" _is_local_3rdparty)
+            if(NOT _is_local_3rdparty EQUAL -1)
+                install(FILES "${SO_PATH}" DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+            endif()
+        endif()
+    endforeach()
+
     install(PROGRAMS "${CMAKE_SOURCE_DIR}/scripts/storybuilderstudio.sh"
             DESTINATION "${CMAKE_INSTALL_BINDIR}")
 

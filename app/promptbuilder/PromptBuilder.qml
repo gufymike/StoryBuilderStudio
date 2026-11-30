@@ -59,44 +59,14 @@ Item {
 
     readonly property var availableModelsForActiveDriver: {
         if (mockAvailableModels !== null) return mockAvailableModels
-        if (!activeDriver || typeof settingsManager === "undefined" || settingsManager === null) {
-            return []
+        if (!activeDriver || !isLocalDriver) return []
+        if (activeDriver.driverId === "kokoro_tts") {
+            return (activeDriver.availableModels && activeDriver.availableModels.length > 0)
+                   ? ["model.onnx"] : []
         }
-
-        let driverId = activeDriver.driverId
-        if (driverId === "llama_cpp") {
-            let list = []
-            let providers = settingsManager.scriptProviders || []
-            for (let i = 0; i < providers.length; ++i) {
-                let name = providers[i].name || ""
-                if (name.startsWith("Local: ")) {
-                    list.push(name.replace(/^Local:\s*/, ""))
-                }
-            }
-            return list
-        } else if (driverId === "sd_image") {
-            let list = []
-            let providers = settingsManager.imageProviders || []
-            for (let i = 0; i < providers.length; ++i) {
-                let name = providers[i].name || ""
-                list.push(name.replace(/^Local:\s*/, ""))
-            }
-            return list
-        } else if (driverId === "sd_video") {
-            let list = []
-            let providers = settingsManager.videoProviders || []
-            for (let i = 0; i < providers.length; ++i) {
-                let name = providers[i].name || ""
-                list.push(name.replace(/^Local:\s*/, ""))
-            }
-            return list
-        } else if (driverId === "audio_cpp") {
-            return settingsManager.availableAudioCppModels || []
-        } else if (driverId === "kokoro_tts") {
-            return ["model.onnx"]
-        }
-        return []
+        return activeDriver.availableModels || []
     }
+
     readonly property bool isLocalDriver: {
         if (!activeDriver || !activeDriver.driverId) return false
         const id = activeDriver.driverId

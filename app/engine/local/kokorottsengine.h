@@ -68,6 +68,13 @@ public:
         );
 
     Q_INVOKABLE void verifyConnection() override;
+
+    QStringList discoverModels(const QString &directoryPath) const override;
+    QVariantList verifyModelManifest(const QString &modelName,
+                                     const QString &globalT5Path = QString()) const override;
+    QVariantMap buildLoadConfig(const QString &modelName,
+                                const QString &globalT5Path = QString()) const override;
+
 signals:
     void availableVoicesChanged();
     void activeVoiceChanged();

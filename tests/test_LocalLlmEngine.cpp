@@ -29,7 +29,7 @@ private slots:
     // Failure Modes & Cleanup
     void testLoadMissingFileEmitsError();
     void testUnloadModelFreesResources();
-
+    void testDiscoverModelsRequiresGgufAndRejectsEmptyPath();
 private:
     QString m_testSessionDir;
 };
@@ -153,6 +153,34 @@ void Test_LocalLlmEngine::testUnloadModelFreesResources()
     QVERIFY(!engine.isModelLoaded());
     QVERIFY(engine.loadedModelName().isEmpty());
 }
+
+void Test_LocalLlmEngine::testDiscoverModelsRequiresGgufAndRejectsEmptyPath()
+{
+    LocalLlmEngine engine;
+    QVERIFY2(engine.discoverModels(QString()).isEmpty(),
+             "Security/Path Guard: Empty path must not scan current working directory.");
+    QVERIFY2(engine.discoverModels(m_testSessionDir + QStringLiteral("/does_not_exist")).isEmpty(),
+             "Non-existent path must return empty model list.");
+
+    const QString textRoot = m_testSessionDir + QStringLiteral("/llm_scan/text");
+    QDir().mkpath(textRoot + QStringLiteral("/EmptyFolder"));
+    QDir().mkpath(textRoot + QStringLiteral("/DocsOnlyFolder"));
+    QFile readme(textRoot + QStringLiteral("/DocsOnlyFolder/README.md"));
+    QVERIFY(readme.open(QIODevice::WriteOnly));
+    readme.write("no weights here");
+    readme.close();
+
+    QDir().mkpath(textRoot + QStringLiteral("/Qwen 3 8B"));
+    QFile gguf(textRoot + QStringLiteral("/Qwen 3 8B/Qwen3-8B-Q4_K_M.gguf"));
+    QVERIFY(gguf.open(QIODevice::WriteOnly));
+    gguf.write("GGUF");
+    gguf.close();
+
+    engine.setModelsDirectory(textRoot);
+    const QStringList models = engine.availableModels();
+    QCOMPARE(models, QStringList{QStringLiteral("Qwen 3 8B")});
+}
+
 
 QTEST_MAIN(Test_LocalLlmEngine)
 #include "test_LocalLlmEngine.moc"

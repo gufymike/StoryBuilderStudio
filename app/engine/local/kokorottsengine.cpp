@@ -209,9 +209,11 @@ bool KokoroTtsEngine::loadModel(const QVariantMap &config)
     unloadModel();
 
     QString baseDir = config.value(QStringLiteral("modelDir")).toString();
-    if (baseDir.isEmpty()) {
+    if (baseDir.isEmpty() && m_modelsDirectory.isEmpty()) {
         QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
         baseDir = appData + QStringLiteral("/audio/speech/Kokoro");
+    } else if (!m_modelsDirectory.isEmpty()) {
+        baseDir = m_modelsDirectory;
     }
 
     QDir dir(baseDir);
@@ -526,4 +528,89 @@ void KokoroTtsEngine::verifyConnection() {
     } else {
         emit connectionVerified(true, tr("Local weights found and ready for inference."));
     }
+}
+
+QStringList KokoroTtsEngine::discoverModels(const QString &directoryPath) const
+{
+    const QString trimmed = directoryPath.trimmed();
+    if (trimmed.isEmpty()) return {};
+
+    QDir baseDir(trimmed);
+    if (!baseDir.exists()) return {};
+
+    QDir speechDir(baseDir.filePath(QStringLiteral("speech")));
+    QDir scanRoot = speechDir.exists() ? speechDir : baseDir;
+
+    QStringList validModels;
+    const QStringList subDirs = scanRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &sub : subDirs) {
+        QDir subDir(scanRoot.filePath(sub));
+        const bool hasOnnx = !subDir.entryList({QStringLiteral("*.onnx")}, QDir::Files | QDir::Readable).isEmpty();
+        if (hasOnnx && QFileInfo::exists(subDir.filePath(QStringLiteral("voices.bin"))) &&
+            QFileInfo::exists(subDir.filePath(QStringLiteral("tokens.txt")))) {
+            validModels.append(sub);
+        }
+    }
+    return validModels;
+}
+
+QVariantList KokoroTtsEngine::verifyModelManifest(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QVariantList manifest;
+    QString cleanName = modelName.trimmed();
+    if (cleanName.startsWith(QStringLiteral("Local:"), Qt::CaseInsensitive)) {
+        cleanName = cleanName.mid(6).trimmed();
+    }
+    if (cleanName.isEmpty()) {
+        cleanName = QStringLiteral("Kokoro");
+    }
+    if (m_modelsDirectory.isEmpty()) {
+        return manifest;
+    }
+
+    QDir baseDir(m_modelsDirectory);
+    QDir speechDir(baseDir.filePath(QStringLiteral("speech")));
+    QDir scanRoot = speechDir.exists() ? speechDir : baseDir;
+    const QString modelDir = QDir::toNativeSeparators(scanRoot.filePath(cleanName));
+    QDir dir(modelDir);
+
+    auto addFileEntry = [&](const QString &label, const QString &fullPath, bool found) {
+        QVariantMap item;
+        item[QStringLiteral("label")] = label;
+        item[QStringLiteral("path")]  = fullPath;
+        item[QStringLiteral("found")] = found;
+        manifest.append(item);
+    };
+
+    const QStringList onnx = dir.entryList({QStringLiteral("*.onnx")}, QDir::Files | QDir::Readable, QDir::Name);
+    addFileEntry(QStringLiteral("TTS ONNX Model (.onnx)"),
+                 onnx.isEmpty() ? modelDir + QStringLiteral("/*.onnx") : dir.filePath(onnx.first()),
+                 !onnx.isEmpty());
+    addFileEntry(QStringLiteral("Voices Data (voices.bin)"), dir.filePath(QStringLiteral("voices.bin")), QFileInfo::exists(dir.filePath(QStringLiteral("voices.bin"))));
+    addFileEntry(QStringLiteral("Tokenizer (tokens.txt)"), dir.filePath(QStringLiteral("tokens.txt")), QFileInfo::exists(dir.filePath(QStringLiteral("tokens.txt"))));
+    addFileEntry(QStringLiteral("Phonemizer Data (espeak-ng-data)"), dir.filePath(QStringLiteral("espeak-ng-data")), QDir(dir.filePath(QStringLiteral("espeak-ng-data"))).exists());
+    return manifest;
+}
+
+QVariantMap KokoroTtsEngine::buildLoadConfig(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QString cleanName = modelName.trimmed();
+    if (cleanName.startsWith(QStringLiteral("Local:"), Qt::CaseInsensitive)) {
+        cleanName = cleanName.mid(6).trimmed();
+    }
+    if (cleanName.isEmpty() || cleanName.endsWith(QStringLiteral(".onnx"), Qt::CaseInsensitive)) {
+        cleanName = QStringLiteral("Kokoro");
+    }
+
+    QVariantMap config;
+    if (!m_modelsDirectory.isEmpty()) {
+        QDir baseDir(m_modelsDirectory);
+        QDir speechDir(baseDir.filePath(QStringLiteral("speech")));
+        QDir scanRoot = speechDir.exists() ? speechDir : baseDir;
+        config[QStringLiteral("modelDir")] = QDir::toNativeSeparators(scanRoot.filePath(cleanName));
+    }
+    config[QStringLiteral("modelName")] = QStringLiteral("model.onnx");
+    return config;
 }

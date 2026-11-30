@@ -113,6 +113,7 @@ private slots:
     void testPluginStatusesReportAllExpectedPlugins();
     void testActiveDriversFallbackToRestWhenNoLocalPlugins();
     void testHasLocalPluginForCategoryWhenNoneLoaded();
+    void testSyncModelDirectoriesUpdatesDrivers();
 };
 
 void Test_EngineRegistry::initTestCase()
@@ -280,6 +281,24 @@ void Test_EngineRegistry::testDriverOwnershipAndLifecycleCleanup()
              "Memory Leak / Lifecycle Failure: Registry did not unload or delete owned drivers upon destruction.");
 }
 
+void Test_EngineRegistry::testSyncModelDirectoriesUpdatesDrivers()
+{
+    EngineRegistry registry;
+    registry.clearAllDrivers();
+
+    MockDriver *llm = new MockDriver(QStringLiteral("llama_cpp"), QStringLiteral("script"), QStringLiteral("LlamaCPP"));
+    MockDriver *img = new MockDriver(QStringLiteral("sd_image"),  QStringLiteral("image"),  QStringLiteral("SD Image"));
+    registry.registerDriver(llm);
+    registry.registerDriver(img);
+
+    registry.syncModelDirectories(QStringLiteral("/tmp/models/text"),
+                                  QStringLiteral("/tmp/models/images"),
+                                  QStringLiteral("/tmp/models/audio"),
+                                  QStringLiteral("/tmp/models/video"));
+
+    QCOMPARE(llm->modelsDirectory(), QStringLiteral("/tmp/models/text"));
+    QCOMPARE(img->modelsDirectory(), QStringLiteral("/tmp/models/images"));
+}
 
 QTEST_MAIN(Test_EngineRegistry)
 #include "test_EngineRegistry.moc"

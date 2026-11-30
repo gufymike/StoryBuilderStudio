@@ -102,21 +102,12 @@ void LocalLlmEngine::unloadModel()
 
 bool LocalLlmEngine::loadModel(const QVariantMap &config)
 {
-    QString path = config.value(QStringLiteral("modelPath")).toString();
+    QString path = config.value(QStringLiteral("modelPath")).toString().trimmed();
 
-    if (path.isEmpty()) {
-        SettingsManager settings;
-        QString activeProvider = settings.activeScriptProvider();
-        QString modelDirName = activeProvider.remove(QStringLiteral("Local:")).trimmed();
-
-        QDir scriptDir(settings.scriptModelsDir() + QStringLiteral("/") + modelDirName);
-        if (!scriptDir.exists()) {
-            scriptDir.setPath(settings.scriptModelsDir());
-        }
-
-        QStringList candidates = scriptDir.entryList(QStringList() << QStringLiteral("*.gguf"), QDir::Files | QDir::Readable, QDir::Name);
-        if (!candidates.isEmpty()) {
-            path = scriptDir.filePath(candidates.first());
+    if (path.isEmpty() && !m_modelsDirectory.isEmpty()) {
+        const QStringList models = discoverModels(m_modelsDirectory);
+        if (!models.isEmpty()) {
+            path = buildLoadConfig(models.first()).value(QStringLiteral("modelPath")).toString();
         }
     }
 
@@ -529,4 +520,81 @@ void LocalLlmEngine::verifyConnection() {
     } else {
         emit connectionVerified(true, tr("Local weights found and ready for inference."));
     }
+}
+
+QStringList LocalLlmEngine::discoverModels(const QString &directoryPath) const
+{
+    const QString trimmed = directoryPath.trimmed();
+    if (trimmed.isEmpty()) return {};
+
+    QDir rootDir(trimmed);
+    if (!rootDir.exists()) return {};
+
+    QStringList validModels;
+    const QStringList subDirs = rootDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &sub : subDirs) {
+        QDir subDir(rootDir.filePath(sub));
+        if (!subDir.entryList({QStringLiteral("*.gguf")}, QDir::Files | QDir::Readable).isEmpty()) {
+            validModels.append(sub);
+        }
+    }
+
+    const QStringList rootGgufs = rootDir.entryList({QStringLiteral("*.gguf")}, QDir::Files | QDir::Readable, QDir::Name);
+    for (const QString &gguf : rootGgufs) {
+        validModels.append(gguf);
+    }
+    return validModels;
+}
+
+QVariantList LocalLlmEngine::verifyModelManifest(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QVariantList manifest;
+    QString cleanName = modelName.trimmed();
+    if (cleanName.startsWith(QStringLiteral("Local:"), Qt::CaseInsensitive)) {
+        cleanName = cleanName.mid(6).trimmed();
+    }
+    if (cleanName.isEmpty() || m_modelsDirectory.isEmpty()) {
+        return manifest;
+    }
+
+    auto addFileEntry = [&](const QString &label, const QString &fullPath, bool found) {
+        QVariantMap item;
+        item[QStringLiteral("label")] = label;
+        item[QStringLiteral("path")]  = fullPath;
+        item[QStringLiteral("found")] = found;
+        manifest.append(item);
+    };
+
+    const QString target = QDir::toNativeSeparators(QDir(m_modelsDirectory).filePath(cleanName));
+    const QFileInfo fi(target);
+    if (fi.isDir()) {
+        QDir dir(target);
+        const QStringList weights = dir.entryList({QStringLiteral("*.gguf")}, QDir::Files | QDir::Readable, QDir::Name);
+        addFileEntry(QStringLiteral("LLM Weights (.gguf)"),
+                     weights.isEmpty() ? target + QStringLiteral("/*.gguf") : dir.filePath(weights.first()),
+                     !weights.isEmpty());
+        addFileEntry(QStringLiteral("Tokenizer / Config"),
+                     dir.filePath(QStringLiteral("tokenizer.json")),
+                     QFileInfo::exists(dir.filePath(QStringLiteral("tokenizer.json"))));
+    } else {
+        addFileEntry(QStringLiteral("Model File (.gguf)"), target, fi.exists());
+    }
+    return manifest;
+}
+
+QVariantMap LocalLlmEngine::buildLoadConfig(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QVariantMap config;
+    const QVariantList manifest = verifyModelManifest(modelName);
+    for (const QVariant &item : manifest) {
+        const QVariantMap m = item.toMap();
+        if (m.value(QStringLiteral("found")).toBool() &&
+            m.value(QStringLiteral("label")).toString().contains(QStringLiteral(".gguf"))) {
+            config[QStringLiteral("modelPath")] = m.value(QStringLiteral("path")).toString();
+            break;
+        }
+    }
+    return config;
 }

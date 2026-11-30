@@ -24,6 +24,8 @@ fi
 echo "[INFO] Installing Story Builder Studio from ${BUILD_DIR} to ${PREFIX}..."
 cmake --install "${BUILD_DIR}" --prefix "${PREFIX}"
 
+
+
 if [ "$OS_NAME" = "Darwin" ]; then
     APP_BUNDLE="${PREFIX}/appStoryBuilderStudio.app"
     MACDEPLOYQT="$(command -v macdeployqt || true)"
@@ -41,6 +43,18 @@ if [ "$OS_NAME" = "Darwin" ]; then
     fi
     echo "[SUCCESS] Installed to ${APP_BUNDLE}."
 else
+    mkdir -p "${PREFIX}/lib"
+    for libdir in \
+        "${REPO_ROOT}/3rdParty/llama.cpp/build/bin" \
+        "${REPO_ROOT}/3rdParty/audio.cpp/build/bin" \
+        "${REPO_ROOT}/3rdParty/audio.cpp/build/lib" \
+        "${REPO_ROOT}/3rdParty/sherpa-onnx/build/install/lib" \
+        "${REPO_ROOT}/3rdParty/stable-diffusion.cpp/build/bin"; do
+        if [ -d "$libdir" ]; then
+            cp -P "$libdir"/lib*.so* "${PREFIX}/lib/" 2>/dev/null || true
+        fi
+    done
+
     if command -v update-desktop-database >/dev/null 2>&1 && [ -d "${PREFIX}/share/applications" ]; then
         update-desktop-database "${PREFIX}/share/applications" || true
     fi

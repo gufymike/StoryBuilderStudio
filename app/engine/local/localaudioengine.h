@@ -54,6 +54,13 @@ public:
     QString getFamilyForModel(const QString &modelBaseName) const;
 
     Q_INVOKABLE void verifyConnection() override;
+
+    QStringList discoverModels(const QString &directoryPath) const override;
+    QVariantList verifyModelManifest(const QString &modelName,
+                                     const QString &globalT5Path = QString()) const override;
+    QVariantMap buildLoadConfig(const QString &modelName,
+                                const QString &globalT5Path = QString()) const override;
+
 private:
     audiocpp_model *m_model = nullptr;
     audiocpp_registry *m_registry = nullptr;

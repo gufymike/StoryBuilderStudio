@@ -183,6 +183,9 @@ constexpr const char* TabScript         = "tabScript";
 constexpr const char* TabImage          = "tabImage";
 constexpr const char* TabVideo          = "tabVideo";
 constexpr const char* TabAudio          = "tabAudio";
+constexpr const char* TabGeneral             = "tabGeneral";
+constexpr const char* BaseModelsDirField     = "baseModelsDirField";
+constexpr const char* BrowseBaseModelsDirBtn = "browseBaseModelsDirBtn";
 
 constexpr const char* ScriptDriverBox   = "scriptDriverBox";
 constexpr const char* ImageDriverBox    = "imageDriverBox";

@@ -4,7 +4,7 @@
 Type=Application
 Name=Story Builder Studio
 Comment=Offline-capable generative narrative and multimedia studio
-Exec=appStoryBuilderStudio
+Exec=storybuilderstudio.sh
 Icon=storybuilderstudio
 Terminal=false
 Categories=AudioVideo;Video;Graphics;Qt;

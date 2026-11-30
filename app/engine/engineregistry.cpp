@@ -140,15 +140,20 @@ void EngineRegistry::registerDriver(AbstractInferenceDriver *driver)
     m_drivers.insert(id, driver);
     driver->setParent(this);
 
+    const QString modality = driver->targetAssetType();
+    if (m_modalityDirs.contains(modality)) {
+        driver->setModelsDirectory(m_modalityDirs.value(modality));
+    }
+
     qInfo() << "[EngineRegistry] Successfully registered driver:" << id
             << "for modality:" << driver->targetAssetType();
 
     emit driverRegistered(id);
     emit driversRegistered();
 
-    const QString modality = driver->targetAssetType();
-    if (!m_activeDriverIds.contains(modality) || m_activeDriverIds[modality].isEmpty()) {
-        m_activeDriverIds[modality] = id;
+    const QString modal = driver->targetAssetType();
+    if (!m_activeDriverIds.contains(modal) || m_activeDriverIds[modal].isEmpty()) {
+        m_activeDriverIds[modal] = id;
         emit activeDriversChanged();
     }
 }
@@ -274,3 +279,28 @@ bool EngineRegistry::hasLocalPluginForCategory(const QString &category) const
     return false;
 }
 
+void EngineRegistry::syncModelDirectories(const QString &scriptDir,
+                                          const QString &imagesDir,
+                                          const QString &audioDir,
+                                          const QString &videoDir)
+{
+    m_modalityDirs[QStringLiteral("script")] = scriptDir.trimmed();
+    m_modalityDirs[QStringLiteral("image")]  = imagesDir.trimmed();
+    m_modalityDirs[QStringLiteral("audio")]  = audioDir.trimmed();
+    m_modalityDirs[QStringLiteral("video")]  = videoDir.trimmed();
+
+    for (auto it = m_drivers.constBegin(); it != m_drivers.constEnd(); ++it) {
+        if (AbstractInferenceDriver *drv = it.value()) {
+            drv->setModelsDirectory(m_modalityDirs.value(drv->targetAssetType()));
+        }
+    }
+}
+
+void EngineRegistry::rescanAllDriverModels()
+{
+    for (auto it = m_drivers.constBegin(); it != m_drivers.constEnd(); ++it) {
+        if (AbstractInferenceDriver *drv = it.value()) {
+            drv->rescanModels();
+        }
+    }
+}

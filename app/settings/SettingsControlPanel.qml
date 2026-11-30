@@ -34,6 +34,29 @@ Popup {
                                           ? (engineRegistry.activeAudioDriver.driverId === "audio_cpp") : false
     readonly property bool isRemoteAudio: !isKokoroAudio && !isAudioCpp
 
+    function syncAllModelDirectories() {
+            if (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+                typeof engineRegistry.syncModelDirectories === "function" &&
+                typeof settingsManager !== "undefined" && settingsManager !== null) {
+                engineRegistry.syncModelDirectories(
+                    settingsManager.scriptModelsDir,
+                    settingsManager.imagesRootDir,
+                    settingsManager.audioRootDir,
+                    settingsManager.videoRootDir
+                )
+            }
+        }
+
+    function indexOfModel(modelList, activeSetting) {
+        if (!modelList || modelList.length === 0) return 0
+        const clean = String(activeSetting || "").replace(/^Local:\s*/i, "").trim()
+        const idx = modelList.indexOf(clean)
+        return idx >= 0 ? idx : 0
+    }
+
+    Component.onCompleted: syncAllModelDirectories()
+    onOpened: syncAllModelDirectories()
+
     background: Rectangle {
         color: "#08121A" // Dark Well
         border.color: "#1A4A68" // Accent Border
@@ -50,12 +73,17 @@ Popup {
             let cleanPath = selectedFolder.toString().replace(/^file:\/\//i, "")
             if (Qt.platform.os === "windows" && cleanPath.startsWith("/")) cleanPath = cleanPath.substring(1)
 
-            if (typeof settingsManager !== "undefined") {
-                if (targetSettingKey === "script") settingsManager.scriptModelsDir = cleanPath
+            if (typeof settingsManager !== "undefined" && settingsManager !== null) {
+                if (targetSettingKey === "baseModels") settingsManager.baseModelsDir = cleanPath
+                else if (targetSettingKey === "script") settingsManager.scriptModelsDir = cleanPath
                 else if (targetSettingKey === "images") settingsManager.imagesRootDir = cleanPath
                 else if (targetSettingKey === "video") settingsManager.videoRootDir = cleanPath
                 else if (targetSettingKey === "audio") settingsManager.audioRootDir = cleanPath
                 else if (targetSettingKey === "save") settingsManager.defaultSavePath = cleanPath
+
+                if (targetSettingKey !== "save") {
+                    controlPanelRoot.syncAllModelDirectories()
+                }
             }
         }
     }
@@ -309,7 +337,7 @@ Popup {
                             }
                             onClicked: {
                                 if (typeof settingsManager !== "undefined") {
-                                    settingsManager.refreshScannedDirectories()
+                                    controlPanelRoot.syncAllModelDirectories()
                                 }
                             }
                         }
@@ -330,18 +358,14 @@ Popup {
                                 id: scriptModelSelect
                                 objectName: "scriptModelSelect"
                                 Layout.fillWidth: true
-                                model: (typeof settingsManager !== "undefined") ? settingsManager.scriptProviders : []
-                                textRole: "name"
-                                currentIndex: {
-                                    if (typeof settingsManager === "undefined") return 0
-                                    for (let i = 0; i < count; ++i) {
-                                        if (model[i].name === settingsManager.activeScriptProvider) return i
-                                    }
-                                    return 0
-                                }
+                                model: (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+                                        engineRegistry.activeScriptDriver && engineRegistry.activeScriptDriver.availableModels)
+                                       ? engineRegistry.activeScriptDriver.availableModels : []
+                                currentIndex: (typeof settingsManager !== "undefined" && settingsManager !== null)
+                                              ? controlPanelRoot.indexOfModel(model, settingsManager.activeScriptProvider) : 0
                                 onActivated: (idx) => {
-                                    if (typeof settingsManager !== "undefined") {
-                                        settingsManager.activeScriptProvider = model[idx].name
+                                    if (typeof settingsManager !== "undefined" && settingsManager !== null && idx >= 0 && idx < count) {
+                                        settingsManager.activeScriptProvider = "Local: " + model[idx]
                                     }
                                 }
                             }
@@ -505,18 +529,14 @@ Popup {
                                 id: imageModelSelect
                                 objectName: "imageModelSelect"
                                 Layout.fillWidth: true
-                                model: (typeof settingsManager !== "undefined") ? settingsManager.imageProviders : []
-                                textRole: "name"
-                                currentIndex: {
-                                    if (typeof settingsManager === "undefined") return 0
-                                    for (let i = 0; i < count; ++i) {
-                                        if (model[i].name === settingsManager.activeImageProvider) return i
-                                    }
-                                    return 0
-                                }
+                                model: (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+                                        engineRegistry.activeImageDriver && engineRegistry.activeImageDriver.availableModels)
+                                       ? engineRegistry.activeImageDriver.availableModels : []
+                                currentIndex: (typeof settingsManager !== "undefined" && settingsManager !== null)
+                                              ? controlPanelRoot.indexOfModel(model, settingsManager.activeImageProvider) : 0
                                 onActivated: (idx) => {
-                                    if (typeof settingsManager !== "undefined") {
-                                        settingsManager.activeImageProvider = model[idx].name
+                                    if (typeof settingsManager !== "undefined" && settingsManager !== null && idx >= 0 && idx < count) {
+                                        settingsManager.activeImageProvider = "Local: " + model[idx]
                                     }
                                 }
                             }
@@ -609,18 +629,14 @@ Popup {
                                 id: videoModelSelect
                                 objectName: "videoModelSelect"
                                 Layout.fillWidth: true
-                                model: (typeof settingsManager !== "undefined") ? settingsManager.videoProviders : []
-                                textRole: "name"
-                                currentIndex: {
-                                    if (typeof settingsManager === "undefined") return 0
-                                    for (let i = 0; i < count; ++i) {
-                                        if (model[i].name === settingsManager.activeVideoProvider) return i
-                                    }
-                                    return 0
-                                }
+                                model: (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+                                        engineRegistry.activeVideoDriver && engineRegistry.activeVideoDriver.availableModels)
+                                       ? engineRegistry.activeVideoDriver.availableModels : []
+                                currentIndex: (typeof settingsManager !== "undefined" && settingsManager !== null)
+                                              ? controlPanelRoot.indexOfModel(model, settingsManager.activeVideoProvider) : 0
                                 onActivated: (idx) => {
-                                    if (typeof settingsManager !== "undefined") {
-                                        settingsManager.activeVideoProvider = model[idx].name
+                                    if (typeof settingsManager !== "undefined" && settingsManager !== null && idx >= 0 && idx < count) {
+                                        settingsManager.activeVideoProvider = "Local: " + model[idx]
                                     }
                                 }
                             }
@@ -765,9 +781,13 @@ Popup {
                                         id: audioCppSelect
                                         objectName: "audioCppSelect"
                                         Layout.fillWidth: true
-                                        model: (typeof settingsManager !== "undefined") ? settingsManager.availableAudioCppModels : []
+                                        model: (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+                                                engineRegistry.activeAudioDriver && engineRegistry.activeAudioDriver.availableModels)
+                                               ? engineRegistry.activeAudioDriver.availableModels : []
+                                        currentIndex: (typeof settingsManager !== "undefined" && settingsManager !== null)
+                                                      ? controlPanelRoot.indexOfModel(model, settingsManager.activeAudioProvider) : 0
                                         onActivated: (idx) => {
-                                            if (typeof settingsManager !== "undefined") {
+                                            if (typeof settingsManager !== "undefined" && settingsManager !== null && idx >= 0 && idx < count) {
                                                 settingsManager.activeAudioProvider = model[idx]
                                             }
                                         }
@@ -814,7 +834,69 @@ Popup {
                             }
                         }
                     }
-
+                    RowLayout {
+                        Layout.fillWidth: true
+                        spacing: 8
+                        Text {
+                            text: qsTr("Base Models Dir:")
+                            color: "#888888"
+                            font.pixelSize: 11
+                            Layout.preferredWidth: 105
+                        }
+                        TextField {
+                            id: baseModelsDirField
+                            objectName: "baseModelsDirField"
+                            Layout.fillWidth: true
+                            text: (typeof settingsManager !== "undefined") ? settingsManager.baseModelsDir : ""
+                            placeholderText: qsTr("Root folder containing /text, /images, /audio, /video")
+                            color: "#FFFFFF"
+                            font.pixelSize: 11
+                            background: Rectangle {
+                                color: "#08121A"
+                                border.color: baseModelsDirField.activeFocus ? "#00F0FF" : "#1A4A68"
+                                radius: 3
+                            }
+                            onEditingFinished: {
+                                if (typeof settingsManager !== "undefined" && text.trim().length > 0) {
+                                    settingsManager.baseModelsDir = text.trim()
+                                    if (typeof engineRegistry !== "undefined") {
+                                        engineRegistry.syncModelDirectories(
+                                            settingsManager.scriptModelsDir,
+                                            settingsManager.imagesRootDir,
+                                            settingsManager.audioRootDir,
+                                            settingsManager.videoRootDir
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        Button {
+                            id: browseBaseModelsDirBtn
+                            objectName: "browseBaseModelsDirBtn"
+                            text: qsTr("Browse...")
+                            font.pixelSize: 10
+                            background: Rectangle {
+                                color: browseBaseModelsDirBtn.down ? "#0077A8" : (browseBaseModelsDirBtn.hovered ? "#00B4F0" : "#0B1B26")
+                                border.color: "#1A4A68"
+                                border.width: 1
+                                radius: 4
+                            }
+                            contentItem: Text {
+                                text: parent.text
+                                color: "#FFFFFF"
+                                style: Text.Outline
+                                styleColor: "#000000"
+                                horizontalAlignment: Text.AlignHCenter
+                                verticalAlignment: Text.AlignVCenter
+                            }
+                            onClicked: {
+                                generalFolderDialog.targetSettingKey = "baseModels"
+                                generalFolderDialog.open()
+                            }
+                            ToolTip.visible: hovered
+                            ToolTip.text: qsTr("Select root directory containing AI model subfolders (/text, /images, /audio, /video)")
+                        }
+                    }
                     RowLayout {
                         Layout.fillWidth: true
                         spacing: 8
@@ -923,6 +1005,7 @@ Popup {
                 onClicked: {
                     if (typeof settingsManager !== "undefined") {
                         settingsManager.resetDefaults()
+                        controlPanelRoot.syncAllModelDirectories()
                     }
                 }
             }

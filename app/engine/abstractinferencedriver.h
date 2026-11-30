@@ -70,6 +70,10 @@ class AbstractInferenceDriver : public QObject
     Q_PROPERTY(QVariantList availableOptions READ availableOptions NOTIFY optionsDiscovered)
     Q_PROPERTY(QVariantMap currentOptions READ currentOptions NOTIFY optionsChanged)
 
+    // model discovery
+    Q_PROPERTY(QString modelsDirectory READ modelsDirectory WRITE setModelsDirectory NOTIFY modelsDirectoryChanged)
+    Q_PROPERTY(QStringList availableModels READ availableModels NOTIFY availableModelsChanged)
+
 public:
     explicit AbstractInferenceDriver(QObject *parent = nullptr) : QObject(parent) {}
     ~AbstractInferenceDriver() override = default;
@@ -83,6 +87,8 @@ public:
     virtual bool isModelLoaded() const = 0;
     virtual bool isBusy() const = 0;
     virtual QString loadedModelName() const = 0;
+
+    QString modelsDirectory() { return m_modelsDirectory; }
 
     /**
      * @brief Load model weights into memory.
@@ -147,6 +153,47 @@ public:
     // checks the driver and/or network connection.
     Q_INVOKABLE virtual void verifyConnection() = 0;
 
+    // model discovery.
+    Q_INVOKABLE virtual void setModelsDirectory(const QString &directoryPath) {
+        const QString clean = directoryPath.trimmed();
+        if (m_modelsDirectory == clean) {
+            return;
+        }
+        m_modelsDirectory = clean;
+        emit modelsDirectoryChanged();
+        rescanModels();
+    }
+
+    Q_INVOKABLE virtual QStringList discoverModels(const QString &directoryPath) const {
+        Q_UNUSED(directoryPath);
+        return {};
+    }
+
+    Q_INVOKABLE virtual QStringList availableModels() const {
+        return m_availableModels;
+    }
+
+    Q_INVOKABLE virtual void rescanModels() {
+        const QStringList discovered = discoverModels(m_modelsDirectory);
+        if (m_availableModels != discovered) {
+            m_availableModels = discovered;
+            emit availableModelsChanged();
+        }
+    }
+
+    Q_INVOKABLE virtual QVariantList verifyModelManifest(const QString &modelName,
+                                                         const QString &globalT5Path = QString()) const {
+        Q_UNUSED(modelName);
+        Q_UNUSED(globalT5Path);
+        return {};
+    }
+
+    Q_INVOKABLE virtual QVariantMap buildLoadConfig(const QString &modelName,
+                                                    const QString &globalT5Path = QString()) const {
+        Q_UNUSED(modelName);
+        Q_UNUSED(globalT5Path);
+        return {};
+    }
 signals:
     // Lifecycle
     void modelLoadedChanged(bool loaded);
@@ -170,6 +217,12 @@ signals:
     void generationFinished(const QVariantMap &resultPayload);
 
     void connectionVerified(bool success, const QString &message);
+    void modelsDirectoryChanged();
+    void availableModelsChanged();
+
+protected:
+    QString m_modelsDirectory;
+    QStringList m_availableModels;
 };
 
 #define AbstractInferenceDriver_iid "com.gufymike.StoryBuilderStudio.AbstractInferenceDriver/1.0"

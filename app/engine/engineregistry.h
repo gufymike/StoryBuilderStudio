@@ -86,6 +86,12 @@ public:
     QVariantList pluginStatuses() const;
     Q_INVOKABLE bool hasLocalPluginForCategory(const QString &category) const;
 
+    Q_INVOKABLE void syncModelDirectories(const QString &scriptDir,
+                                          const QString &imagesDir,
+                                          const QString &audioDir,
+                                          const QString &videoDir);
+    Q_INVOKABLE void rescanAllDriverModels();
+
 signals:
     void activeDriversChanged();
     void driversRegistered();
@@ -98,5 +104,6 @@ private:
     QSet<QString> m_loadedPluginIds;
     QMap<QString, AbstractInferenceDriver*> m_drivers;
     QMap<QString, QString> m_activeDriverIds;
+    QMap<QString, QString> m_modalityDirs;
 };
 

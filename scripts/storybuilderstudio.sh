@@ -32,12 +32,15 @@ if [ -n "$CUSTOM_QT_PATH" ] && [ -d "$CUSTOM_QT_PATH" ]; then
     exec "$APP_BIN" "$@"
 fi
 
+export LD_LIBRARY_PATH="${SCRIPT_DIR}/../lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+
 echo "[INFO] Scanning for local Qt 6.9+ installations..."
 
 SEARCH_PATHS=(
     "$HOME/Qt/6."*"/gcc_64/lib"
     "/opt/Qt/6."*"/gcc_64/lib"
     "/usr/local/Qt/6."*"/gcc_64/lib"
+    "/usr/lib64/"
 )
 
 for pattern in "${SEARCH_PATHS[@]}"; do

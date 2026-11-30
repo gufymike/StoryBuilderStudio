@@ -21,10 +21,29 @@ Rectangle {
         if (mockItems !== null) {
             return mockItems
         }
-        if (typeof settingsManager === "undefined" || settingsManager === null || modelName.length === 0) {
+        if (modelName.length === 0) {
             return []
         }
-        return settingsManager.verifyModelManifest(category, modelName, subCategory)
+
+        const assetKey = (category === "images") ? "image" : category
+        const t5 = (typeof settingsManager !== "undefined" && settingsManager !== null)
+                   ? settingsManager.globalT5Path : ""
+
+        if (typeof engineRegistry !== "undefined" && engineRegistry !== null &&
+            typeof engineRegistry.activeDriver === "function") {
+            const drv = engineRegistry.activeDriver(assetKey)
+            if (drv && typeof drv.verifyModelManifest === "function") {
+                const items = drv.verifyModelManifest(modelName, t5)
+                if (items && items.length > 0) {
+                    return items
+                }
+            }
+        }
+
+        if (typeof settingsManager !== "undefined" && settingsManager !== null) {
+            return settingsManager.verifyModelManifest(category, modelName, subCategory) || []
+        }
+        return []
     }
 
     readonly property bool allFound: {

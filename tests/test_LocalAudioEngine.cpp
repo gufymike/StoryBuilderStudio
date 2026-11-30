@@ -27,6 +27,7 @@ private slots:
     // Lifecycle & Guard Conditions
     void testLoadMissingModelFails();
     void testUnloadClearsState();
+    void testDiscoverModelsRequiresGgufInSubfolders();
 
 private:
     QString m_testSessionDir;
@@ -101,6 +102,29 @@ void Test_LocalAudioEngine::testUnloadClearsState()
     QVERIFY(!engine.isModelLoaded());
     QVERIFY(!engine.isBusy());
     QVERIFY(engine.loadedModelName().isEmpty());
+}
+
+void Test_LocalAudioEngine::testDiscoverModelsRequiresGgufInSubfolders()
+{
+    LocalAudioEngine engine;
+    QVERIFY2(engine.discoverModels(QString()).isEmpty(),
+             "Empty path must return empty list instead of scanning CWD.");
+
+    const QString root = m_testSessionDir + QStringLiteral("/audio");
+    QDir().mkpath(root);
+
+    QFile ggufFile(root + QStringLiteral("/valid_test.gguf"));
+    QVERIFY(ggufFile.open(QIODevice::WriteOnly));
+    ggufFile.write("GGUF");
+    ggufFile.close();
+
+    QFile invalidFile(root + QStringLiteral("/ae.safetensors"));
+    QVERIFY(invalidFile.open(QIODevice::WriteOnly));
+    invalidFile.write("stub");
+    invalidFile.close();
+
+    engine.setModelsDirectory(root);
+    QCOMPARE(engine.availableModels(), QStringList{QStringLiteral("valid_test")});
 }
 
 QTEST_MAIN(Test_LocalAudioEngine)

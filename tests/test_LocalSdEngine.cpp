@@ -29,7 +29,7 @@ private slots:
     // Load & Resource Lifecycle
     void testLoadMissingWeightsEmitsError();
     void testUnloadClearsContextState();
-
+    void testDiscoverModelsRequiresGgufInSubfolders();
 
 private:
     QString m_testSessionDir;
@@ -172,6 +172,36 @@ void Test_LocalSdEngine::testGenerateWhenUnloadedEmitsError()
     QCOMPARE(errorSpy.count(), 1);
     QCOMPARE(finishedSpy.count(), 0);
 }
+
+void Test_LocalSdEngine::testDiscoverModelsRequiresGgufInSubfolders()
+{
+    LocalSdEngine engine;
+    QVERIFY2(engine.discoverModels(QString()).isEmpty(),
+             "Empty path must return empty list instead of scanning CWD.");
+
+    const QString root = m_testSessionDir + (engine.isVideoMode()
+                                                 ? QStringLiteral("/sd_scan/video")
+                                                 : QStringLiteral("/sd_scan/images"));
+
+    // Folder with only safetensors/txt (no .gguf) must be excluded
+    QDir().mkpath(root + QStringLiteral("/incomplete_folder"));
+    QFile vae(root + QStringLiteral("/incomplete_folder/ae.safetensors"));
+    QVERIFY(vae.open(QIODevice::WriteOnly));
+    vae.write("stub");
+    vae.close();
+
+    // Folder containing a .gguf diffusion checkpoint must be included
+    const QString validName = engine.isVideoMode() ? QStringLiteral("wan") : QStringLiteral("flux");
+    QDir().mkpath(root + QStringLiteral("/") + validName);
+    QFile diff(root + QStringLiteral("/") + validName + QStringLiteral("/model.gguf"));
+    QVERIFY(diff.open(QIODevice::WriteOnly));
+    diff.write("GGUF");
+    diff.close();
+
+    engine.setModelsDirectory(root);
+    QCOMPARE(engine.availableModels(), QStringList{validName});
+}
+
 
 QTEST_MAIN(Test_LocalSdEngine)
 #include "test_LocalSdEngine.moc"

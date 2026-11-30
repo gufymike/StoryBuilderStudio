@@ -336,20 +336,26 @@ QString LocalAudioEngine::saveAudioFile(const QByteArray &wavData, const QString
 
 QStringList LocalAudioEngine::availableAudioModels() const
 {
-    QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
-    QDir audioDir(appData + QStringLiteral("/audio"));
-    QStringList files = audioDir.entryList(QStringList() << QStringLiteral("*.gguf"), QDir::Files, QDir::Name);
-    QStringList result;
-    for (const QString &f : files) {
-        result << QFileInfo(f).completeBaseName();
+    if (!m_modelsDirectory.isEmpty()) {
+        return discoverModels(m_modelsDirectory);
     }
-    return result;
+    const QString appData = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    return discoverModels(appData + QStringLiteral("/audio"));
 }
 
 QString LocalAudioEngine::getFamilyForModel(const QString &modelBaseName) const
 {
-    SettingsManager settings;
-    return settings.getAudioCppFamily(modelBaseName);
+    const QString lower = modelBaseName.toLower();
+    if (lower.contains(QStringLiteral("stable-audio")) || lower.contains(QStringLiteral("stable_audio"))) {
+        return QStringLiteral("stable_audio");
+    }
+    if (lower.contains(QStringLiteral("musicgen"))) {
+        return QStringLiteral("musicgen");
+    }
+    if (lower.contains(QStringLiteral("audioldm"))) {
+        return QStringLiteral("audioldm");
+    }
+    return QStringLiteral("generic");
 }
 
 void LocalAudioEngine::verifyConnection() {
@@ -359,4 +365,57 @@ void LocalAudioEngine::verifyConnection() {
     } else {
         emit connectionVerified(true, tr("Local weights found and ready for inference."));
     }
+}
+
+QStringList LocalAudioEngine::discoverModels(const QString &directoryPath) const
+{
+    const QString trimmed = directoryPath.trimmed();
+    if (trimmed.isEmpty()) return {};
+
+    QDir dir(trimmed);
+    if (!dir.exists()) return {};
+
+    QStringList result;
+    const QStringList files = dir.entryList({QStringLiteral("*.gguf")}, QDir::Files | QDir::Readable, QDir::Name);
+    for (const QString &f : files) {
+        result.append(QFileInfo(f).completeBaseName());
+    }
+    return result;
+}
+
+QVariantList LocalAudioEngine::verifyModelManifest(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QVariantList manifest;
+    QString clean = modelName.trimmed();
+    if (clean.endsWith(QStringLiteral(".gguf"), Qt::CaseInsensitive)) {
+        clean.chop(5);
+    }
+    if (clean.isEmpty() || m_modelsDirectory.isEmpty()) {
+        return manifest;
+    }
+
+    const QString filePath = QDir::toNativeSeparators(QDir(m_modelsDirectory).filePath(clean + QStringLiteral(".gguf")));
+    QVariantMap item;
+    item[QStringLiteral("label")] = QStringLiteral("Audio GGUF Model");
+    item[QStringLiteral("path")]  = filePath;
+    item[QStringLiteral("found")] = QFileInfo::exists(filePath);
+    manifest.append(item);
+    return manifest;
+}
+
+QVariantMap LocalAudioEngine::buildLoadConfig(const QString &modelName, const QString &globalT5Path) const
+{
+    Q_UNUSED(globalT5Path);
+    QString clean = modelName.trimmed();
+    if (clean.endsWith(QStringLiteral(".gguf"), Qt::CaseInsensitive)) {
+        clean.chop(5);
+    }
+    QVariantMap config;
+    if (!m_modelsDirectory.isEmpty() && !clean.isEmpty()) {
+        config[QStringLiteral("modelPath")] = QDir::toNativeSeparators(QDir(m_modelsDirectory).filePath(clean + QStringLiteral(".gguf")));
+    }
+    config[QStringLiteral("modelFamily")] = getFamilyForModel(clean);
+    config[QStringLiteral("task")]        = QStringLiteral("gen");
+    return config;
 }

@@ -3,9 +3,11 @@
 
 #include <QtTest>
 #include <QCoreApplication>
+#include <QtQml>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickWindow>
+#include <QQmlProperty>
 #include <QStandardPaths>
 #include <QUuid>
 #include <QDir>
@@ -104,6 +106,7 @@ private slots:
     void testActionButtonsAndToolTips();
     void testLocalControlsHideWhenRemoteDriverActive();
     void testRestOnlyModeHidesAllLocalControls();
+    void testBaseModelsDirectoryControlInGeneralTab();
 
 private:
     QString m_testSessionDir;
@@ -316,6 +319,36 @@ void Test_SettingsControlPanel::testRestOnlyModeHidesAllLocalControls()
     QVERIFY2(!rescanBtn->property("visible").toBool(),   "Local rescanWeightsBtn should be hidden in REST-only mode.");
     QVERIFY2(remoteScript->property("visible").toBool(), "remoteScriptConfigCard should be visible in REST-only mode.");
     QCOMPARE(remoteScript->property("driverId").toString(), QStringLiteral("gemini_bridge"));
+
+    QMetaObject::invokeMethod(panel, "close");
+    QCoreApplication::processEvents();
+}
+
+void Test_SettingsControlPanel::testBaseModelsDirectoryControlInGeneralTab()
+{
+    TestHarness harness;
+    QVERIFY2(harness.init(m_testSessionDir), "Failed to load SettingsControlPanel.");
+
+    QObject *panel = harness.panel;
+    QMetaObject::invokeMethod(panel, "open");
+    QCoreApplication::processEvents();
+
+    QObject *tabBar = panel->findChild<QObject*>(UI::Settings::TabBar);
+    QVERIFY(tabBar != nullptr);
+    tabBar->setProperty("currentIndex", 4); // General & Paths tab
+    QCoreApplication::processEvents();
+
+    QObject *baseField = panel->findChild<QObject*>(UI::Settings::BaseModelsDirField);
+    QObject *browseBtn = panel->findChild<QObject*>(UI::Settings::BrowseBaseModelsDirBtn);
+    QVERIFY2(baseField != nullptr, "UI Component Missing: 'baseModelsDirField' not found in General & Paths.");
+    QVERIFY2(browseBtn != nullptr, "UI Component Missing: 'browseBaseModelsDirBtn' not found in General & Paths.");
+
+    QCOMPARE(browseBtn->property("text").toString(), QStringLiteral("Browse..."));
+    QVERIFY2(browseBtn->property("hovered").isValid(), "Browse button missing hover state required for ToolTips.");
+
+    const QQmlProperty tipTextProp(browseBtn, QStringLiteral("ToolTip.text"), qmlContext(browseBtn));
+    QVERIFY2(!tipTextProp.read().toString().isEmpty(),
+             "Browse button must expose a descriptive ToolTip.text.");
 
     QMetaObject::invokeMethod(panel, "close");
     QCoreApplication::processEvents();

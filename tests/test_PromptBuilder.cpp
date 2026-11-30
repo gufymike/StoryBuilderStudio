@@ -25,6 +25,7 @@ class MockDriver : public QObject
     Q_PROPERTY(QString driverId READ driverId CONSTANT)
     Q_PROPERTY(bool isBusy READ isBusy NOTIFY isBusyChanged)
     Q_PROPERTY(bool isModelLoaded READ isModelLoaded CONSTANT)
+    Q_PROPERTY(QStringList availableModels READ availableModels NOTIFY availableModelsChanged)
 
 public:
     explicit MockDriver(const QString &id = QStringLiteral("mock_engine"), QObject *parent = nullptr)
@@ -33,6 +34,7 @@ public:
     QString driverId() const { return m_driverId; }
     bool isBusy() const { return m_isBusy; }
     bool isModelLoaded() const { return true; }
+    QStringList availableModels() const { return m_availableModels; }
 
     Q_INVOKABLE void generate(const QString &prompt, const QString &style,
                               const QVariantList &files, const QString &dir,
@@ -53,14 +55,20 @@ public:
         emit tokenGenerated(token);
     }
 
+    void setAvailableModels(const QStringList &availableModels) {
+        m_availableModels = availableModels;
+        emit availableModelsChanged(availableModels);
+    }
 signals:
     void isBusyChanged();
     void tokenGenerated(const QString &token);
     void generationFinished(const QVariantMap &payload);
+    void availableModelsChanged(const QStringList &availableModels);
 
 private:
     QString m_driverId;
     bool m_isBusy = false;
+    QStringList m_availableModels = {};
 };
 
 class Test_PromptBuilder : public QObject
@@ -195,8 +203,8 @@ void Test_PromptBuilder::testWorkspaceInitializationAndDefaults()
     // MockEngine() will be loaded here for activeDriver.
     QVERIFY(builder->property("activeDriver").value<QObject*>() != nullptr);
     QCOMPARE(builder->property("engineDisplayName").toString(), "mock_engine");
-    QCOMPARE(builder->property("avalableModelsForActiveDriver").toList(), {});
-    QCOMPARE(builder->property("resolvedEstimatorEngine").toString(), "script");  // should match targetAssetType with no activeDriver
+    QCOMPARE(builder->property("availableModelsForActiveDriver").toList(), {});
+    QCOMPARE(builder->property("resolvedEstimatorEngine").toString(), "script"); // should match targetAssetType with no activeDriver
 
 }
 
@@ -402,6 +410,21 @@ void Test_PromptBuilder::testDriverAndModelSelectorIntegration()
 
     QVERIFY2(driverCombo->property("enabled").toBool(), "Driver selector disabled unexpectedly after modality shift.");
     QVERIFY2(modelCombo->property("enabled").toBool(), "Model selector disabled unexpectedly after modality shift.");
+
+
+
+    // 1. Empty model list -> array property is empty and dropdown is hidden
+    QCOMPARE(builder->property("availableModelsForActiveDriver").toStringList(), QStringList{});
+    QCOMPARE(modelCombo->property("visible").toBool(), false);
+
+    // 2. Driver emits availableModelsChanged() -> dropdown appears with the discovered model
+    harness.mockDriver.setAvailableModels({QStringLiteral("Qwen 3 8B")});
+    QCoreApplication::processEvents();
+
+    QCOMPARE(builder->property("availableModelsForActiveDriver").toStringList(),
+             QStringList{QStringLiteral("Qwen 3 8B")});
+    QCOMPARE(modelCombo->property("visible").toBool(), true);
+    QCOMPARE(modelCombo->property("count").toInt(), 1);
 }
 
 void Test_PromptBuilder::testSplitterLayoutBoundaries()

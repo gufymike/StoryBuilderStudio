@@ -34,6 +34,7 @@ class LocalSdEngine : public AbstractInferenceDriver
     Q_PROPERTY(bool isVideoSupported READ isVideoSupported NOTIFY videoSupportedChanged)
     Q_PROPERTY(VideoArchitecture activeVideoArch READ activeVideoArch NOTIFY activeVideoArchChanged)
 
+
 public:
     enum VideoArchitecture {
         VIDEO_ARCH_NONE,
@@ -74,7 +75,11 @@ public:
     VideoArchitecture activeVideoArch() const { return m_activeVideoArch; }
 
     Q_INVOKABLE void verifyConnection() override;
-
+    QStringList discoverModels(const QString &directoryPath) const override;
+    QVariantList verifyModelManifest(const QString &modelName,
+                                     const QString &globalT5Path = QString()) const override;
+    QVariantMap buildLoadConfig(const QString &modelName,
+                                const QString &globalT5Path = QString()) const override;
 signals:
     void activeVideoArchChanged();
     void videoSupportedChanged(bool supported);
@@ -100,4 +105,6 @@ private:
     void runImageGeneration(const QString &prompt, int samples, int w, int h, int steps, float cfg, int baseSeed);
     void runVideoGeneration(const QString &prompt, const QString &initImage, const QString &outDir,
                             int w, int h, int frames, int fps, int steps, float cfg, float flowShift, int baseSeed);
+
+
 };

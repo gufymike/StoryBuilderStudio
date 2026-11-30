@@ -95,6 +95,25 @@ public:
     QString extractVideoOperationId(const QByteArray &rawData) const;
     QString extractVideoDownloadUrl(const QJsonObject &root) const;
 
+    QStringList discoverModels(const QString &directoryPath) const override {
+        Q_UNUSED(directoryPath);
+        if (!m_verifiedModels.isEmpty()) {
+            return m_verifiedModels;
+        }
+        return m_modelName.isEmpty() ? QStringList{} : QStringList{m_modelName};
+    }
+
+    QVariantMap buildLoadConfig(const QString &modelName,
+                                const QString &globalT5Path = QString()) const override {
+        Q_UNUSED(globalT5Path);
+        QVariantMap cfg;
+        cfg[QStringLiteral("displayName")] = displayName();
+        cfg[QStringLiteral("baseUrl")]     = m_baseUrl;
+        cfg[QStringLiteral("apiKey")]      = m_apiKey;
+        cfg[QStringLiteral("modelName")]   = modelName.trimmed().isEmpty() ? m_modelName : modelName.trimmed();
+        return cfg;
+    }
+
 signals:
     void verificationInfoChanged();
 

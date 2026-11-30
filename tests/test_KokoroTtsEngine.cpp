@@ -28,6 +28,7 @@ private slots:
     // Lifecycle & Guard Conditions
     void testLoadMissingModelFails();
     void testUnloadClearsState();
+    void testDiscoverModelsRequiresKokoroFilesInSubfolders();
 
 private:
     QString m_testSessionDir;
@@ -122,6 +123,37 @@ void Test_KokoroTtsEngine::testUnloadClearsState()
     QVERIFY(!engine.isModelLoaded());
     QVERIFY(!engine.isBusy());
     QVERIFY(engine.loadedModelName().isEmpty());
+}
+
+void Test_KokoroTtsEngine::testDiscoverModelsRequiresKokoroFilesInSubfolders()
+{
+    KokoroTtsEngine engine;
+    QVERIFY2(engine.discoverModels(QString()).isEmpty(),
+             "Empty path must return empty list instead of scanning CWD.");
+
+    const QString audioRoot = m_testSessionDir + QStringLiteral("/kokoro_scan/audio");
+    const QString incompleteDir = audioRoot + QStringLiteral("/speech/IncompleteVoice");
+    QDir().mkpath(incompleteDir);
+    QFile partialOnnx(incompleteDir + QStringLiteral("/model.onnx"));
+    QVERIFY(partialOnnx.open(QIODevice::WriteOnly));
+    partialOnnx.write("stub");
+    partialOnnx.close();
+
+    // Missing voices.bin and tokens.txt -> must be excluded
+    QVERIFY(engine.discoverModels(audioRoot).isEmpty());
+
+    // Valid Kokoro folder containing *.onnx, voices.bin, and tokens.txt -> included
+    const QString validDir = audioRoot + QStringLiteral("/speech/Kokoro");
+    QDir().mkpath(validDir);
+    for (const QString &fileName : {QStringLiteral("model.onnx"), QStringLiteral("voices.bin"), QStringLiteral("tokens.txt")}) {
+        QFile f(validDir + QStringLiteral("/") + fileName);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("stub");
+        f.close();
+    }
+
+    engine.setModelsDirectory(audioRoot);
+    QCOMPARE(engine.availableModels(), QStringList{QStringLiteral("Kokoro")});
 }
 
 QTEST_MAIN(Test_KokoroTtsEngine)
