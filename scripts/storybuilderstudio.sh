@@ -35,6 +35,7 @@ fi
 echo "[INFO] Scanning for local Qt 6.9+ installations..."
 
 SEARCH_PATHS=(
+    "$HOME/Qt/6."*"/gcc_64/lib"
     "/opt/Qt/6."*"/gcc_64/lib"
     "/usr/local/Qt/6."*"/gcc_64/lib"
 )
@@ -54,9 +55,12 @@ for pattern in "${SEARCH_PATHS[@]}"; do
     done
 done
 
-# Fall back to global system Qt libraries (standard on Fedora / Debian packages)
-if ldconfig -p 2>/dev/null | grep -qE 'libQt6Core\.so'; then
-    echo "[INFO] Qt detected in global system cache. Attempting launch..."
+# Fall back to global system Qt libraries (Fedora /usr/lib64, Debian /usr/lib/*, or ldconfig)
+if { [ -x "$APP_BIN" ] && ldd "$APP_BIN" 2>/dev/null | grep -qE 'libQt6Core\.so.*=> /'; } || \
+   PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -qE 'libQt6Core\.so' || \
+   compgen -G "/usr/lib64/libQt6Core.so*" >/dev/null || \
+   compgen -G "/usr/lib/*/libQt6Core.so*" >/dev/null; then
+    echo "[INFO] Qt detected in global system libraries. Attempting launch..."
     exec "$APP_BIN" "$@"
 fi
 
