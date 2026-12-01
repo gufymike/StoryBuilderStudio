@@ -5,7 +5,7 @@ param(
     [switch]$All,
     [string]$With = "",
     [string]$Without = "",
-    [string]$RepoUrl = "https://github.com/<YOUR_USER>/StoryBuilderStudio.git",
+    [string]$RepoUrl = "https://github.com/gufymike/StoryBuilderStudio.git",
     [string]$RepoDir = "StoryBuilderStudio",
     [string]$BuildDir = "build",
     [string]$BuildType = "Release",
